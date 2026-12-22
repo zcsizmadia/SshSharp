@@ -69,6 +69,45 @@ public sealed class AddKeysToAgentAskTests : IDisposable
     }
 
     [Test]
+    [Arguments("yes")]
+    [Arguments("ask")]
+    [Arguments("confirm 1h")]
+    public async Task AKeyTheAgentHolds_IsNotAddedAgain_SoItsConstraintsStay(string value)
+    {
+        // Without a .pub file next to the identity file, the key is loaded and used from the file, though the agent has it. Adding it
+        // again would replace what it was added with (ssh-add -c, -t or -h).
+        var (key, identity) = await IdentityAsync();
+        using (key)
+        {
+            File.Delete(identity + ".pub");
+            await using var agent = new FakeAgent();
+            agent.Keys.Add((key, "limited@example"));
+            var prompts = 0;
+            await ConnectAsync(key, identity, agent, $" AddKeysToAgent {value}\n", (_, _) =>
+            {
+                prompts++;
+                return ValueTask.FromResult(true);
+            });
+
+            await Assert.That(agent.AddRequests).IsEmpty();
+            await Assert.That(prompts).IsEqualTo(0);
+        }
+    }
+
+    [Test]
+    public async Task AnAgentThatRefusesToListItsKeys_GetsNone()
+    {
+        // It may hold the key already.
+        var (key, identity) = await IdentityAsync();
+        using (key)
+        {
+            await using var agent = new FakeAgent { RefuseToList = true };
+            await ConnectAsync(key, identity, agent, " AddKeysToAgent yes\n", confirm: null);
+            await Assert.That(agent.AddRequests).IsEmpty();
+        }
+    }
+
+    [Test]
     public async Task ADeclinedKey_IsNotAdded()
     {
         var (key, identity) = await IdentityAsync();

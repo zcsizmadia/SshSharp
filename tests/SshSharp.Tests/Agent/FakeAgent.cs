@@ -148,6 +148,9 @@ internal sealed class FakeAgent : IAsyncDisposable
         var reader = new SshReader(request);
         switch (reader.ReadByte())
         {
+            case 11 when RefuseToList:
+                return [5];
+
             case 11 when LockPassphrase is not null:
                 return [12, 0, 0, 0, 0]; // a locked agent lists nothing
 
@@ -296,6 +299,9 @@ internal sealed class FakeAgent : IAsyncDisposable
                 return [5];
         }
     }
+
+    /// <summary>Answers a request for its keys with a refusal.</summary>
+    public bool RefuseToList { get; set; }
 
     /// <summary>The passphrase the agent is locked with, or null.</summary>
     public string? LockPassphrase { get; private set; }

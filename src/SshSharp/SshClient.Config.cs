@@ -455,7 +455,8 @@ public sealed partial class SshClient
     /// <summary>
     /// <c>AddKeysToAgent</c>: the identity-file keys the server accepted go to the agent, so later connections use them without loading the
     /// file (or asking for its passphrase) again. Keys the caller passed in <see cref="SshConfigConnectOptions.PrivateKeys"/> are the
-    /// caller's to manage and never go to the agent. With <paramref name="confirm"/> (<c>AddKeysToAgent ask</c>), each key goes only once
+    /// caller's to manage and never go to the agent, and a key the agent holds already is left as it is: adding it again would replace the
+    /// constraints it was added with (<c>ssh-add -c</c>, <c>-t</c>, <c>-h</c>). With <paramref name="confirm"/> (<c>AddKeysToAgent ask</c>), each key goes only once
     /// it says yes. Best effort, as with ssh: an agent that is not running or refuses is logged, not fatal.
     /// </summary>
     private static async Task AddAcceptedKeysToAgentAsync(SshClient client, List<SshPrivateKey> identityKeys, Dictionary<SshPrivateKey, string> keyFiles,
@@ -464,6 +465,19 @@ public sealed partial class SshClient
     {
         foreach (var key in client.AcceptedKeys.Where(k => k.HasLocalPrivateMaterial && identityKeys.Contains(k, ReferenceEqualityComparer.Instance)))
         {
+            try
+            {
+                if (await agent.HoldsAsync(key, cancellationToken).ConfigureAwait(false))
+                {
+                    continue;
+                }
+            }
+            catch (SshException ex) when (ex.Reason == SshFailureReason.AgentFailed)
+            {
+                SshLog.AgentUnavailable(logger, new(ex)); // it may hold the key, so it is not added
+                continue;
+            }
+
             if (confirm is not null
                 && !await confirm(new SshAddKeyToAgentPrompt(keyFiles.GetValueOrDefault(key, string.Empty), key.Fingerprint, key.Comment, host), cancellationToken)
                     .ConfigureAwait(false))

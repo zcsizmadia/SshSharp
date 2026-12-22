@@ -356,7 +356,8 @@ directly, with host keys from anywhere: `new SshAgentHostKey(key)` takes an `Ssh
 With `ssh_config`, `AddKeysToAgent yes` (or `confirm`, optionally with a lifetime such as `AddKeysToAgent confirm 1h`) adds an
 identity file's key to the agent once the server has accepted it, so the next connection uses the agent. The identity file is
 matched to the agent's key through its `.pub` file: when one sits next to it, the next connection does not read the private key
-file (or ask for its passphrase) again; without one, the private key file is still read to learn its public key, and an encrypted
+file (or ask for its passphrase) again. A key the agent already holds is never replaced, so the constraints it was added with
+stay. Without a `.pub` file, the private key file is still read to learn its public key, and an encrypted
 one still needs its passphrase. Keys you pass in `SshConfigConnectOptions.PrivateKeys` are yours to manage and are never
 added. `AddKeysToAgent ask` asks `SshConfigConnectOptions.ConfirmAddKeyToAgent` for each key first, as `ssh` asks through
 `SSH_ASKPASS`; without it, or in `BatchMode`, nothing is added. See

@@ -349,7 +349,9 @@ A few limits keep these from getting around what the library enforces elsewhere:
   a log: an agent that cannot be reached is reported by the system error's type or socket error code, not its message, which can
   quote the path.
 - **Adding keys** (`AddKeyAsync`, `AddKeysToAgent`): the private key goes to the agent the application named. `AddKeysToAgent`
-  adds only identity-file keys the server accepted, never keys the application passed in `PrivateKeys`. With `AddKeysToAgent ask`,
+  adds only identity-file keys the server accepted, never keys the application passed in `PrivateKeys`. A key the agent
+  already holds is not added again (nor is any key when the agent does not list its keys), because that would replace its
+  constraints, as in OpenSSH master ([7a5192baa7](https://github.com/openssh/openssh-portable/commit/7a5192baa7)). With `AddKeysToAgent ask`,
   a key goes only after the application's `ConfirmAddKeyToAgent` says yes; without that callback, or in `BatchMode`, none goes,
   so a configuration cannot put keys into the agent unasked. The prompt it gets carries the identity file's path and the key's
   comment, which can name the user; they are given to the application, not logged. The lock passphrase (`LockAsync`) is a managed

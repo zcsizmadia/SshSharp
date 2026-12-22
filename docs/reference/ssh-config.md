@@ -103,7 +103,7 @@ The `SshClientOptions` lists take an `SshAlgorithmList` in the same `+`, `-`, `^
 | `CertificateFile` | `CertificateFiles` | Yes; `<identity>-cert.pub` is found too. |
 | `IdentityAgent` | `IdentityAgent` | Yes (`SSH_AUTH_SOCK`, a path, or `none`). |
 | `IdentitiesOnly` | `IdentitiesOnly` | Yes: only the agent keys that match an `IdentityFile`. |
-| `AddKeysToAgent` | `AddKeysToAgent`, `AddKeysToAgentAsk` | Yes (`yes`, `confirm`, a lifetime); `ask` asks `SshConfigConnectOptions.ConfirmAddKeyToAgent` for each key, and adds nothing without it or in `BatchMode`. |
+| `AddKeysToAgent` | `AddKeysToAgent`, `AddKeysToAgentAsk` | Yes (`yes`, `confirm`, a lifetime); `ask` asks `SshConfigConnectOptions.ConfirmAddKeyToAgent` for each key, and adds nothing without it or in `BatchMode`. A key the agent already holds is left as it is, with its constraints. |
 | `PreferredAuthentications` | `PreferredAuthentications` | Yes. `SshClientOptions.PreferredAuthentications` in code. |
 | `PubkeyAuthentication`, `PasswordAuthentication`, `KbdInteractiveAuthentication` (`ChallengeResponseAuthentication`) | same names | Yes. |
 | `NumberOfPasswordPrompts` | `NumberOfPasswordPrompts` | Yes: how many times `SshConfigConnectOptions.PasswordProvider` is asked (default 3). `SshClientOptions.NumberOfPasswordPrompts` in code. |

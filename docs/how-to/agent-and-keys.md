@@ -198,7 +198,8 @@ With `ask`, `ssh` shows a dialog through `SSH_ASKPASS`; your application shows i
   after the connection is made: your `CancellationToken` bounds it, not `ConnectTimeout`. What it throws closes the new connection
   and is thrown from `ConnectAsync`.
 - **Only identity-file keys.** Keys you pass in `SshConfigConnectOptions.PrivateKeys`, and keys the agent already holds, are never
-  added, and an agent that is not running is logged and skipped. A `ProxyJump` hop applies its own `AddKeysToAgent`.
+  added, and an agent that is not running, or does not list its keys, is logged and skipped. So a key added with
+  constraints (`ssh-add -c`, `-t` or `-h`) keeps them. A `ProxyJump` hop applies its own `AddKeysToAgent`.
 
 ## Generate a key
 
