@@ -142,9 +142,10 @@ internal static partial class SshLog
     [LoggerMessage(EventId = 45, Message = "A forwarded agent request ({Operation}) for key {Fingerprint} was refused by ForwardAgentFilter")]
     public static partial void ForwardedAgentRequestRefused(ILogger logger, LogLevel level, SshAgentOperation operation, string fingerprint);
 
-    // The exception's type only, as for forwarding handlers: its message is the application's.
-    [LoggerMessage(EventId = 46, Level = LogLevel.Warning, Message = "ForwardAgentFilter failed with {ExceptionType}; the forwarded agent request was refused")]
-    public static partial void AgentFilterFailed(ILogger logger, string exceptionType);
+    // The exception's type only, as for forwarding handlers: its message is the application's. Warning, or Debug past PeerLogLimiter's
+    // burst: the server's side decides how many requests reach a filter that throws for them.
+    [LoggerMessage(EventId = 46, Message = "ForwardAgentFilter failed with {ExceptionType}; the forwarded agent request was refused")]
+    public static partial void AgentFilterFailed(ILogger logger, LogLevel level, string exceptionType);
 
     // The socket path stays out: paths often contain the user name.
     [LoggerMessage(EventId = 51, Level = LogLevel.Information, Message = "Forwarding a local Unix socket to remote port {RemotePort} (0 for a Unix socket on the server)")]

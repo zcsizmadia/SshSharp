@@ -888,6 +888,25 @@ public class AgentServerTests
         await Assert.That(summary.Level).IsEqualTo(Microsoft.Extensions.Logging.LogLevel.Information);
     }
 
+    [Test]
+    public async Task RepeatedFilterFailures_AreLimitedByTheConnectionsLimit()
+    {
+        // As for refusals: the server's side decides how many requests reach a filter that throws for them.
+        using var key = SshPrivateKey.Generate(SshKeyType.Ed25519);
+        var logger = new ListLogger();
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        using var limit = new PeerLogLimiter(logger, time);
+        var server = new AgentServer(new AgentKeyring([key]), (_, _) => throw new InvalidOperationException("no prompt"), logger) { PeerLog = limit };
+        for (var i = 0; i < 20; i++)
+        {
+            await HandleAsync(server, Sign(key.PublicKey.Span, Login(key, "ssh-ed25519")));
+        }
+
+        var levels = logger.Entries.Where(e => e.EventId == 46).Select(e => e.Level).ToList();
+        await Assert.That(levels.Count(l => l == Microsoft.Extensions.Logging.LogLevel.Warning)).IsEqualTo(PeerLogLimiter.Burst);
+        await Assert.That(levels.Count(l => l == Microsoft.Extensions.Logging.LogLevel.Debug)).IsEqualTo(20 - PeerLogLimiter.Burst);
+    }
+
     private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger
     {
         public List<(int EventId, string Message, Exception? Exception, Microsoft.Extensions.Logging.LogLevel Level)> Entries { get; } = [];
