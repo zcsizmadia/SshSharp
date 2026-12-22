@@ -678,7 +678,7 @@ public sealed partial class SftpClient : IAsyncDisposable
             }
 
             var created = false;
-            var permissions = options.Preserve ? attributes?.Permissions : null;
+            var permissions = options.Preserve ? attributes!.Permissions : null; // fetched above whenever Preserve is set
             var segments = segmented && attributes!.Size is { } size ? (int)Math.Min(options.Segments, size / MinSegmentBytes) : 1;
             var total = segments > 1
                 ? await DownloadSegmentedAsync(handle, remotePath, localPath, attributes!, segments, options, cancellationToken).ConfigureAwait(false)
