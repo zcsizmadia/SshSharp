@@ -26,7 +26,7 @@ var custom = new KnownHostsVerifier(["/etc/myapp/known_hosts"])
 
 `No` turns off protection against a changed key, so use it only where interception is not a concern. As in ssh, a connection
 whose key has changed goes on, but is not trusted: it sends no password or keyboard-interactive answers (public keys and GSS-API
-still log in), forwards no agent, and forwards no ports, neither the configured `LocalForward`, `RemoteForward` and
+still log in, but no Kerberos ticket is delegated), forwards no agent, and forwards no ports, neither the configured `LocalForward`, `RemoteForward` and
 `DynamicForward` nor any asked for later, which throw `SshHostKeyException`. A warning is logged. See
 [Verify host keys](how-to/verify-host-keys.md#a-changed-key-under-no). `@revoked` entries
 reject a key in every mode, and one written without a port (`@revoked server.example <key>`) rejects it on every port of the

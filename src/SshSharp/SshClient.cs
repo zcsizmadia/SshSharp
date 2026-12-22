@@ -901,8 +901,8 @@ public sealed partial class SshClient : IAsyncDisposable
         }
 
         // As ssh when it accepts a changed host key (StrictHostKeyChecking no): the server may be a man in the middle, so it gets no
-        // password and no keyboard-interactive answers, as if none were configured. Public key and GSS-API authentication give it nothing
-        // it could use elsewhere. What was configured is listed as unavailable, so a failure says what was held back.
+        // password and no keyboard-interactive answers, as if none were configured, and no delegated Kerberos ticket. Public key and GSS-API
+        // authentication otherwise give it nothing it could use elsewhere. What was configured is listed as unavailable, so a failure says what was held back.
         var secretsWithheld = hostKeyUntrusted && (options.Password is not null || options.PasswordProvider is not null || options.KeyboardInteractive is not null);
         if (hostKeyUntrusted)
         {
@@ -950,7 +950,7 @@ public sealed partial class SshClient : IAsyncDisposable
                         IGssapiContext context;
                         try
                         {
-                            context = gssapi.ContextFactory(target, gssapi.Credential, gssapi.DelegateCredentials);
+                            context = gssapi.ContextFactory(target, gssapi.Credential, gssapi.DelegateCredentials && !hostKeyUntrusted);
                         }
                         catch (Exception ex) when (ex is PlatformNotSupportedException or DllNotFoundException or EntryPointNotFoundException
                             or InvalidOperationException or System.ComponentModel.Win32Exception)

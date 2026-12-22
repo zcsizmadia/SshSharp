@@ -217,7 +217,7 @@ public sealed class SshHostConfig
     /// <summary>Whether Kerberos authentication (<c>gssapi-with-mic</c>) is tried (<c>GSSAPIAuthentication</c>, off by default as in ssh).</summary>
     public bool GssapiAuthentication { get; init; }
 
-    /// <summary>Whether the Kerberos ticket is forwarded to the server (<c>GSSAPIDelegateCredentials</c>, off by default).</summary>
+    /// <summary>Whether the Kerberos ticket is forwarded to the server (<c>GSSAPIDelegateCredentials</c>, off by default); never to one whose changed host key was accepted.</summary>
     public bool GssapiDelegateCredentials { get; init; }
 
     /// <summary>

@@ -37,7 +37,8 @@ order of certificates, and hard links through the `SshSharp.IO.Abstractions` ada
   the library passes tokens through and checks only the SSH framing. The server's tokens are parsed by the GSS-API library, not
   here. Mutual authentication is required, the MIC binds the exchange to the SSH session id, and the host key is still verified
   by the usual verifier, so a Kerberos service ticket never replaces host key checking. Delegating the ticket
-  (`DelegateCredentials`) gives the server your Kerberos identity, so it is off by default.
+  (`DelegateCredentials`) gives the server your Kerberos identity, so it is off by default, and never done for a server whose
+  changed host key was accepted.
 
 ## Not trusted
 
@@ -138,6 +139,7 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   - no password, no password change and no keyboard-interactive answers (`Password`, `PasswordProvider`, `ChangePassword` and
     `KeyboardInteractive` are not used, and the provider is not asked); public key and GSS-API authentication still work, since
     a signature bound to the session gives a man in the middle nothing to replay elsewhere;
+  - no delegated Kerberos ticket (`DelegateCredentials`), which would let the server act as the user;
   - no agent forwarding: sessions do not ask for it, and agent channels the server opens are refused;
   - no port forwarding for the whole connection: `LocalForward`, `RemoteForward` and `DynamicForward` are not started (with
     `ExitOnForwardFailure` the connection fails), and `SshClient`'s forwarding methods (local, remote, dynamic and Unix socket

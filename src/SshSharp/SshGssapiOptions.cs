@@ -18,7 +18,8 @@ public sealed class SshGssapiOptions
 
     /// <summary>
     /// Forwards the Kerberos ticket to the server (ssh's <c>GSSAPIDelegateCredentials yes</c>), so programs there can authenticate onward
-    /// as you. Off by default: only delegate to servers you trust.
+    /// as you. Off by default: only delegate to servers you trust. Never forwarded to a server whose host key has changed and was accepted
+    /// only by <see cref="Config.StrictHostKeyChecking.No"/>.
     /// </summary>
     public bool DelegateCredentials { get; init; }
 

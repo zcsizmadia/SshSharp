@@ -21,7 +21,7 @@ directive by directive, see [ssh_config directives](ssh-config.md).
 | `RequiredRsaSize` also applies to a host certificate's RSA authority | Same (1.2) | As OpenSSH master, in its next release ([409167b833](https://github.com/openssh/openssh-portable/commit/409167b833)) |
 | A certificate with more than 256 principals is malformed (`SSHKEY_CERT_MAX_PRINCIPALS`) | Same (1.3) | Host, user and agent certificates; `SshCertificateBuilder` issues at most 256 ([Certificates that are not read](../how-to/certificates.md#certificates-that-are-not-read)) |
 | Critical options and extensions out of lexical order, or listed twice | Differs (1.3) | Refused as malformed, as draft-ietf-sshm-cert requires; OpenSSH writes them sorted but does not check the order when it reads them |
-| A changed key accepted under `StrictHostKeyChecking no` gets no password, agent or port forwarding | Same (1.2) | [A changed key under `No`](../how-to/verify-host-keys.md#a-changed-key-under-no) |
+| A changed key accepted under `StrictHostKeyChecking no` gets no password, agent, delegated Kerberos ticket or port forwarding | Same (1.2; the ticket since 1.3.1) | [A changed key under `No`](../how-to/verify-host-keys.md#a-changed-key-under-no) |
 | `UpdateHostKeys` (`hostkeys-00@openssh.com`, `hostkeys-prove-00@openssh.com`), and the cases where it leaves `known_hosts` alone | Same | The cases follow OpenSSH 9.2p1 (1.2); a second announcement fails the connection |
 | `RevokedHostKeys` (KRLs and key lists), `KnownHostsCommand` | Same | |
 | `CheckHostIP` | Not supported | Parsed, with no effect |
