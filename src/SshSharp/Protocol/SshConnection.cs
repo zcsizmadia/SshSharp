@@ -932,8 +932,8 @@ internal sealed class SshConnection : IAsyncDisposable
                 var channel = Find(reader.ReadUInt32());
                 var reason = reader.ReadUInt32();
                 var description = reader.ReadUtf8String();
+                channel.OnOpenFailed(reason, description); // first: it refuses a channel already open, which stays registered
                 _channels.TryRemove(channel.LocalId, out _);
-                channel.OnOpenFailed(reason, description);
                 return false;
             }
 

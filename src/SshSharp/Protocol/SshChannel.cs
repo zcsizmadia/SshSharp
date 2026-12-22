@@ -564,8 +564,20 @@ internal sealed class SshChannel
         w.WriteString(string.Empty);
     });
 
-    internal void OnOpenFailed(uint reason, string description) =>
+    internal void OnOpenFailed(uint reason, string description)
+    {
+        lock (_lock)
+        {
+            // As ssh does: OPEN_FAILURE for a channel that is no longer being opened ends the connection. Taken, it would leave the
+            // channel open here but unregistered, its readers waiting until the connection ends.
+            if (_openConfirmed)
+            {
+                throw new SshProtocolException($"Open failure for channel {LocalId}, which is not being opened.");
+            }
+        }
+
         _confirmed.TrySetException(new SshException(SshFailureReason.ChannelClosed, $"The server refused to open the channel (reason {reason}): {ServerText.Clean(description)}"));
+    }
 
     internal void OnWindowAdjust(uint bytes) => _sendWindow?.Add(bytes); // none before the open is confirmed: nothing to add to
 
