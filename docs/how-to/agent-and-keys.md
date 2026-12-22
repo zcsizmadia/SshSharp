@@ -99,7 +99,9 @@ It answers as `ssh-agent` does, read-only:
   `sudo`. A key behind an `SshKeySigner` sees data of another form as `SshSignaturePurpose.Other`, and a
   [filter](#decide-what-a-forwarded-agent-may-do) can limit a forwarded agent to the purposes you know.
 - It binds connections to sessions (`session-bind@openssh.com`) and answers RFC 9987's `query`. On a connection bound for a login,
-  it signs only that session's login request, as `ssh-agent` does for destination-constrained keys.
+  it signs only that session's login request, as `ssh-agent` does for destination-constrained keys. After a binding that fails, that
+  connection lists no keys and signs nothing more: a hop would be missing from the path a [filter](#decide-what-a-forwarded-agent-may-do)
+  sees.
 - Adding, removing and locking keys are refused (`AddKeyAsync` and the others throw `SshException` with `AgentFailed`).
 
 `IsInProcess` tells such an agent from one reached through a socket or pipe, and its `Path` is `(in-process)`.

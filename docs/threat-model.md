@@ -299,6 +299,10 @@ threat can usually read the data where the application uses it anyway. With comp
     identifier verified, and a login request must then be for that session (and, host-bound, name that host key) or it is refused.
     It proves which server's key exchange the program on the server took part in, not that the server is honest; an older `ssh` that
     does not bind gives no destination.
+  - A binding that fails (a signature that does not verify, a host key type SshSharp cannot check, more than 16 sessions) ends the
+    use of that agent connection: from then on it lists no keys, signs nothing and takes no further binding, as OpenSSH master's
+    agent refuses constrained keys ([6f6dbf10dc](https://github.com/openssh/openssh-portable/commit/6f6dbf10dc)). The hop it was for
+    would otherwise be missing from `ForwardingHostKeys`. Other agent connections are not affected.
   - `ForwardingHostKeys`' first entry is this client's own server (from its key exchange); later hops are as the hops reported them.
   - A refused request is `SSH_AGENT_FAILURE`, as a declined confirmation is. Anything the filter throws refuses the request.
   - Without a filter, nothing changes: a real agent's connection is relayed byte for byte.
