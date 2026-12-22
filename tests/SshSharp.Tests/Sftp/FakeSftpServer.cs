@@ -886,7 +886,6 @@ internal sealed class FakeSftpServer
             {
                 var path = Resolve(r.ReadUtf8String());
                 var flags = r.ReadUInt32();
-                r.ReadUInt32(); // attrs (flags 0 from the client)
                 if (!ParentExists(path))
                 {
                     MissingParents++;
@@ -916,6 +915,7 @@ internal sealed class FakeSftpServer
                     }
 
                     node = new Node();
+                    ApplyAttributes(ref r, node); // as open(2)'s mode: only for a file it creates
                     _nodes[path] = node;
                 }
                 else

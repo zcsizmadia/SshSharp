@@ -99,6 +99,22 @@ public class AgentDestinationTests
     }
 
     [Test]
+    public async Task Parse_LeavesARevokedKeyOut_ThoughAnotherLineListsIt()
+    {
+        const string Old = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAaPfPmIN8GTUGm4tUQrsPYevU/6Y4NTK4IqHbL7h85z";
+        const string New = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOkewh434iIbqbv/KuJZxwFyWK/+6jAL9JHNyL0kRfBT";
+        var trusted = KnownHostsFile.Parse($"dest.example {Old}\n@cert-authority *.example {Old}\ndest.example {New}\n");
+        var revocations = KnownHostsFile.Parse($"@revoked * {Old}\n"); // in any of the files
+
+        var destination = SshAgentDestination.Parse("dest.example", trusted, revocations);
+        await Assert.That(destination.To.HostKeys.Single().GetPublicKey()).IsEqualTo(SshPublicKey.Parse(New));
+
+        // Nothing left: refused, as for a host without keys.
+        var onlyOld = KnownHostsFile.Parse($"dest.example {Old}\n@revoked dest.example {Old}\n");
+        await Assert.That(() => SshAgentDestination.Parse("dest.example", onlyOld)).Throws<FormatException>();
+    }
+
+    [Test]
     [Arguments("unknown.example")]
     [Arguments("a>b>c")]
     [Arguments("root@jump.example>dest.example")]

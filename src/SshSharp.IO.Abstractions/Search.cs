@@ -42,45 +42,53 @@ internal static class Search
             throw new DirectoryNotFoundException($"Could not find a part of the path '{path}'.");
         }
 
-        return Walk(fileSystem, path, full, searchPattern, options, kind, 0);
+        return Walk(fileSystem, path, full, searchPattern, options, kind);
     }
 
-    private static IEnumerable<Entry> Walk(SftpFileSystem fileSystem, string display, string full, string pattern, EnumerationOptions options, Kind kind, int depth)
+    private static IEnumerable<Entry> Walk(SftpFileSystem fileSystem, string display, string full, string pattern, EnumerationOptions options, Kind kind)
     {
-        List<SftpFileInfo> listing;
-        try
+        // A loop over the directories it is inside, not nested iterators: the server decides how deep the tree is, and each level of
+        // nesting takes stack for every entry passed up through it (a secondary thread's stack is 512 KiB on macOS).
+        var held = new HeldListings(fileSystem);
+        var levels = new Stack<SearchLevel>();
+        (string Display, string Full)? enter = (display, full);
+        while (true)
         {
-            listing = fileSystem.Run(full, true, async (sftp, ct) =>
+            if (enter is var (enterDisplay, enterFull))
             {
-                var entries = new List<SftpFileInfo>();
-                await foreach (var entry in sftp.ListDirectoryAsync(full, ct).ConfigureAwait(false))
+                enter = null;
+                if (Read(held, enterFull, levels.Count, options) is { } listing)
                 {
-                    entries.Add(entry);
-                }
+                    if (options.ReturnSpecialDirectories && kind != Kind.Files)
+                    {
+                        foreach (var special in new[] { ".", ".." })
+                        {
+                            if (Matches(special, pattern, options))
+                            {
+                                yield return new Entry(RemotePath.Join(enterDisplay, special), RemotePath.Join(enterFull, special), special, new SftpFileAttributes { FileType = SftpFileType.Directory }, null, true);
+                            }
+                        }
+                    }
 
-                return entries;
-            }, retry: true);
-        }
-        catch (UnauthorizedAccessException) when (options.IgnoreInaccessible && depth > 0)
-        {
-            yield break;
-        }
-
-        if (options.ReturnSpecialDirectories && kind != Kind.Files)
-        {
-            foreach (var special in new[] { ".", ".." })
-            {
-                if (Matches(special, pattern, options))
-                {
-                    yield return new Entry(RemotePath.Join(display, special), RemotePath.Join(full, special), special, new SftpFileAttributes { FileType = SftpFileType.Directory }, null, true);
+                    levels.Push(new SearchLevel(enterDisplay, enterFull, listing));
                 }
             }
-        }
 
-        foreach (var item in listing.OrderBy(e => e.Name, StringComparer.Ordinal))
-        {
+            if (!levels.TryPeek(out var level))
+            {
+                yield break;
+            }
+
+            if (level.Next == level.Items.Length)
+            {
+                levels.Pop();
+                held.Release(level.Listing);
+                continue;
+            }
+
+            var item = level.Items[level.Next++];
             var attributes = item.Attributes;
-            var childFull = RemotePath.Join(full, item.Name);
+            var childFull = RemotePath.Join(level.Full, item.Name);
             var target = attributes.IsSymbolicLink ? fileSystem.Stat(childFull) : null;
             var isDirectory = attributes.IsDirectory || target is { IsDirectory: true };
             if ((Attributes.From(attributes, item.Name, target) & options.AttributesToSkip) != 0)
@@ -88,22 +96,49 @@ internal static class Search
                 continue; // skipped entirely, as .NET does: a hidden directory is not searched either
             }
 
-            var childDisplay = RemotePath.Join(display, item.Name);
+            var childDisplay = RemotePath.Join(level.Display, item.Name);
             var wanted = kind == Kind.Both || (kind == Kind.Directories) == isDirectory;
             if (wanted && Matches(item.Name, pattern, options))
             {
                 yield return new Entry(childDisplay, childFull, item.Name, attributes, target, isDirectory);
             }
 
-            // Links to directories are listed but not followed, so a link cannot loop the search.
+            // Links to directories are listed but not followed, so a link cannot loop the search. The directory is entered next, so
+            // its entries come right after it, as they would from recursion.
+            var depth = levels.Count - 1;
             if (options.RecurseSubdirectories && attributes.IsDirectory && depth < options.MaxRecursionDepth)
             {
-                foreach (var nested in Walk(fileSystem, childDisplay, childFull, pattern, options, kind, depth + 1))
-                {
-                    yield return nested;
-                }
+                enter = (childDisplay, childFull);
             }
         }
+    }
+
+    /// <summary>A directory's listing, or null for an inaccessible one below the top when <see cref="EnumerationOptions.IgnoreInaccessible"/> is set.</summary>
+    private static List<HeldListings.Item>? Read(HeldListings held, string full, int depth, EnumerationOptions options)
+    {
+        try
+        {
+            return held.Read(full, depth);
+        }
+        catch (UnauthorizedAccessException) when (options.IgnoreInaccessible && depth > 0)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>A directory being searched: its entries in name order, and how many of them are done.</summary>
+    private sealed class SearchLevel(string display, string full, List<HeldListings.Item> listing)
+    {
+        public string Display { get; } = display;
+
+        public string Full { get; } = full;
+
+        /// <summary>The listing as read, to release what it took.</summary>
+        public List<HeldListings.Item> Listing { get; } = listing;
+
+        public HeldListings.Item[] Items { get; } = [.. listing.OrderBy(e => e.Name, StringComparer.Ordinal)];
+
+        public int Next { get; set; }
     }
 
     /// <summary>

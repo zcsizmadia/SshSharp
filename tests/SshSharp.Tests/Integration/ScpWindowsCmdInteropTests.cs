@@ -50,6 +50,11 @@ public sealed class ScpWindowsCmdInteropTests : IDisposable
             await client.DownloadFileAsync($@"{remote}\{name}", back, quoted, Timeout());
             await Assert.That((await File.ReadAllBytesAsync(back)).AsSpan().SequenceEqual(content)).IsTrue();
 
+            // Into a directory that exists: scp.exe sends the name that was asked for.
+            var into = Directory.CreateDirectory(Path.Combine(_dir, "into")).FullName;
+            await client.DownloadFileAsync($@"{remote}\{name}", into, quoted, Timeout());
+            await Assert.That((await File.ReadAllBytesAsync(Path.Combine(into, name))).AsSpan().SequenceEqual(content)).IsTrue();
+
             // A stream, to a path in forward slashes, read back into a stream.
             await client.UploadAsync(new MemoryStream("from a stream\r\n"u8.ToArray()), remote.Replace('\\', '/') + "/note & more.txt", options: quoted, cancellationToken: Timeout());
             using var memory = new MemoryStream();
@@ -66,6 +71,8 @@ public sealed class ScpWindowsCmdInteropTests : IDisposable
             await client.DownloadDirectoryAsync($@"{remote}\up & in", down, quoted, Timeout());
             await Assert.That(await File.ReadAllTextAsync(Path.Combine(down, "a & b.txt"))).IsEqualTo("A");
             await Assert.That(await File.ReadAllTextAsync(Path.Combine(down, "sub (1)", "c.txt"))).IsEqualTo("C");
+            await client.DownloadDirectoryAsync($@"{remote}\up & in", into, quoted, Timeout());
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(into, "up & in", "sub (1)", "c.txt"))).IsEqualTo("C");
 
             // Outside quotes, this path would run "mkdir ...\injected" on the server. Quoted, it is one path, with a drive colon in
             // the middle, which scp.exe cannot create: the transfer fails, and nothing runs.

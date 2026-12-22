@@ -208,6 +208,38 @@ public sealed class ChangedHostKeyTests : IDisposable
     }
 
     [Test]
+    [Arguments(Recorded.Changed, false)]
+    [Arguments(Recorded.Matching, true)]
+    [Arguments(Recorded.Unknown, true)]
+    public async Task AChangedKey_UnderNo_StillLogsInWithKerberos_ButDelegatesNoTicket(Recorded recorded, bool delegated)
+    {
+        if (!SshGssapiOptions.IsSupported)
+        {
+            Skip.Test("gssapi-with-mic needs .NET 10.");
+            return;
+        }
+
+        var presented = FakeHostKey.Ed25519();
+        var gss = new FakeGssapi();
+        await using var server = Server(recorded, presented, () => new FakeSessionServer(new FakeServerOptions { HostKey = presented })
+        {
+            AdvertisedMethods = ["gssapi-with-mic"],
+            Gssapi = new FakeGssapiServer(),
+        });
+        await using var client = await ConnectAsync(server, new SshClientOptions
+        {
+            UserName = "tester",
+            Gssapi = new SshGssapiOptions { TargetHost = Host, DelegateCredentials = true, ContextFactory = gss.Factory },
+            HostKeyAlias = Host,
+            HostKeyVerifier = new KnownHostsVerifier([KnownHosts]) { Policy = StrictHostKeyChecking.No },
+        });
+
+        // A delegated ticket is the user's identity: the server could use it elsewhere.
+        await Assert.That(client.IsConnected).IsTrue();
+        await Assert.That(gss.Delegate).IsEqualTo(delegated);
+    }
+
+    [Test]
     public async Task AChangedKey_UnderNo_StillOpensTunnels_AsSshDashWDoes()
     {
         // ssh -W, which ProxyJump uses, still works with a changed key: a tunnel listens nowhere and is used by this process only.

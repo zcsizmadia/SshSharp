@@ -39,6 +39,25 @@ public class SshChannelStateTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task DataWithoutBytes_IsNotQueued(bool isExtended)
+    {
+        // It takes nothing from the window, so a server could send any amount to a channel nobody reads.
+        var channel = NewChannel(out _);
+        channel.SplitExtended = true;
+        for (var i = 0; i < 100; i++)
+        {
+            channel.OnData(new DecodedPacket(new byte[16], 0, 16, 16), 9, 0, isExtended);
+        }
+
+        await Assert.That(channel.TryRead(out _)).IsFalse();
+        await Assert.That(channel.TryReadExtended(out _)).IsFalse();
+        channel.OnEof();
+        await Assert.That(await channel.ReadAsync(Timeout())).IsNull(); // the end is seen all the same
+    }
+
+    [Test]
     public async Task StderrSplitAfterAFailure_FailsWithIt()
     {
         var channel = NewChannel(out _);

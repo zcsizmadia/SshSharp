@@ -73,6 +73,10 @@ internal sealed class AgentServer
     private readonly ILogger _logger;
     private readonly List<Binding> _bindings = [];
 
+    // A binding failed: the hop it was for is missing from _bindings, so nothing asked on this connection from then on can be judged by the
+    // way it came.
+    private bool _bindingFailed;
+
     // The comments the last listing gave, so the filter sees a key's comment when it is asked to sign with it.
     private IReadOnlyList<AgentIdentity> _listed = [];
 
@@ -102,12 +106,21 @@ internal sealed class AgentServer
         {
             _bindings.Add(new Binding(binding.HostKey.ToArray(), SshPublicKey.FromVerifyingKey(key), binding.SessionId.ToArray(), IsForwarding: true));
         }
+        else
+        {
+            _bindingFailed = true;
+        }
     }
 
     /// <summary>Answers one request (without its length prefix) with one reply.</summary>
     public async ValueTask<byte[]> HandleAsync(ReadOnlyMemory<byte> message, CancellationToken cancellationToken)
     {
         if (message.IsEmpty)
+        {
+            return FailureReply;
+        }
+
+        if (_bindingFailed && message.Span[0] is RequestIdentities or SignRequest)
         {
             return FailureReply;
         }
@@ -224,7 +237,17 @@ internal sealed class AgentServer
                 });
 
             case SessionBind:
-                return Bind(message.Span[bodyOffset..]) ? await _backend.BindAsync(message, cancellationToken).ConfigureAwait(false) : FailureReply;
+                // Final: a failed binding (a malformed one too, which throws) fails every later one, as in ssh-agent since OpenSSH
+                // 6f6dbf1. Set before, so that every way out but success leaves it set.
+                var failed = _bindingFailed;
+                _bindingFailed = true;
+                if (failed || !Bind(message.Span[bodyOffset..]))
+                {
+                    return FailureReply;
+                }
+
+                _bindingFailed = false;
+                return await _backend.BindAsync(message, cancellationToken).ConfigureAwait(false);
 
             default:
                 return FailureReply;
@@ -234,7 +257,8 @@ internal sealed class AgentServer
     /// <summary>
     /// Verifies and records a session binding (PROTOCOL.agent): the host key, the session identifier, the host key's signature over it,
     /// and whether the connection is being forwarded. As ssh-agent does, a connection bound for authentication takes no further
-    /// binding, the same session binds again only to the same host key, and at most <see cref="MaxBindings"/> are kept.
+    /// binding, the same session binds again only to the same host key, and at most <see cref="MaxBindings"/> are kept. After one that
+    /// fails, the connection lists no keys, signs nothing and binds no more: a hop is missing from the path it would be judged by.
     /// </summary>
     private bool Bind(ReadOnlySpan<byte> body)
     {

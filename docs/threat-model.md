@@ -1,7 +1,7 @@
 # Threat model
 
 SshSharp is an SSH **client** library. This page lists who and what it trusts, and what it does about the rest.
-It is reviewed before each release; the last review covered everything up to 1.3.0. Up to 1.0.0 that included SFTP and its
+It is reviewed before each release; the last review covered everything up to 1.3.1. Up to 1.0.0 that included SFTP and its
 adapters, proxies, remote dynamic and Unix-socket forwarding, destination-constrained agent keys, SSH signatures, sntrup761,
 Kerberos (`gssapi-with-mic`), adding keys to the agent and Pageant, revoked host keys (KRLs), `ping@openssh.com`, channel idle
 timeouts (`ChannelTimeout`), segmented SFTP downloads, keys held elsewhere (`SshKeySigner`), SFTP `Preserve` with permissions,
@@ -20,7 +20,11 @@ one host key announcement per connection, `Preserve` uploads that do not follow 
 `StaggeredConnectDelay`, and killing a command's process tree. The 1.3.0 review added: channels and global requests the
 application opens (`OpenChannelAsync`, `SendGlobalRequestAsync`), how SCP writes remote paths on the server's command line
 (`SshScpOptions.PathQuoting`), the per-connection limit on log entries a server can trigger, the 256-principal limit and option
-order of certificates, and hard links through the `SshSharp.IO.Abstractions` adapter.
+order of certificates, and hard links through the `SshSharp.IO.Abstractions` adapter. The 1.3.1 review compared the client with
+OpenSSH's changes after 10.6p2 and added: the name of a downloaded SCP file or directory, critical options of certificates that sign
+files, the memory listings and `EXT_INFO` can take, Kerberos delegation after a changed key, the agent `ForwardAgent` names, host and
+user names in commands, `@revoked` lines from `KnownHostsCommand`, failed session bindings, permissions during `Preserve` transfers,
+keys the agent already holds, mistyped `RemoteForward` lines, and certificate option names in messages.
 
 ## Trusted
 
@@ -37,7 +41,8 @@ order of certificates, and hard links through the `SshSharp.IO.Abstractions` ada
   the library passes tokens through and checks only the SSH framing. The server's tokens are parsed by the GSS-API library, not
   here. Mutual authentication is required, the MIC binds the exchange to the SSH session id, and the host key is still verified
   by the usual verifier, so a Kerberos service ticket never replaces host key checking. Delegating the ticket
-  (`DelegateCredentials`) gives the server your Kerberos identity, so it is off by default.
+  (`DelegateCredentials`) gives the server your Kerberos identity, so it is off by default, and never done for a server whose
+  changed host key was accepted.
 
 ## Not trusted
 
@@ -89,7 +94,8 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   (`ConfigureSocket` is called for each). Only the first to connect carries SSH; the others are closed before anything is sent.
 - **Resource exhaustion:** packets are limited to 256 KiB, channel data to the advertised window (`ChannelWindowSize`, 2 MiB by
   default and at most 1 GiB, which is also the most unread data one channel can buffer) and maximum packet size,
-  command output to `MaxCommandOutputBytes`, and banners, identification lines and `EXT_INFO` entries are bounded.
+  command output to `MaxCommandOutputBytes`, and banners and identification lines are bounded. At most two `EXT_INFO` messages
+  of 1,024 entries are accepted, and channel data messages without data, which use no window, are dropped.
   A peer that overruns the window is a protocol error. With compression on, a packet must also inflate to less than 256 KiB
   ([Compression](#compression)).
 - **Log volume:** a few log entries are triggered by the server's side, as often as it likes: a message number the client does
@@ -137,6 +143,7 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   - no password, no password change and no keyboard-interactive answers (`Password`, `PasswordProvider`, `ChangePassword` and
     `KeyboardInteractive` are not used, and the provider is not asked); public key and GSS-API authentication still work, since
     a signature bound to the session gives a man in the middle nothing to replay elsewhere;
+  - no delegated Kerberos ticket (`DelegateCredentials`), which would let the server act as the user;
   - no agent forwarding: sessions do not ask for it, and agent channels the server opens are refused;
   - no port forwarding for the whole connection: `LocalForward`, `RemoteForward` and `DynamicForward` are not started (with
     `ExitOnForwardFailure` the connection fails), and `SshClient`'s forwarding methods (local, remote, dynamic and Unix socket
@@ -199,9 +206,11 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   it. As in OpenSSH master, in its next release ([d62150ded3](https://github.com/openssh/openssh-portable/commit/d62150ded3)), a
   line written without a port (`@revoked server.example <key>`) revokes the key for the host on every
   port, not only on 22, whether it is the plain key, a host certificate's certified key or its authority; a line with a port
-  (`[server.example]:2222`) applies to that port only. These lines are read from the user's and the global files (not from
-  `KnownHostsCommand` output, which is produced for the port), but not under `HostKeyAlias`, which is looked up on its own name.
-  `UpdateHostKeys` never learns a revoked key.
+  (`[server.example]:2222`) applies to that port only. These lines are read from the user's and the global files and from
+  `KnownHostsCommand`, but not under `HostKeyAlias`, which is looked up on its own name. For a port other than 22 the command is
+  also asked for the host without the port, as OpenSSH master does
+  ([17759bec1b](https://github.com/openssh/openssh-portable/commit/17759bec1b)); that answer can only revoke, never trust.
+  `UpdateHostKeys` never learns a revoked key, and `SshAgentDestination.Parse` leaves one out even when another line lists it.
 
 ### Compression
 
@@ -259,7 +268,8 @@ threat can usually read the data where the application uses it anyway. With comp
   As with `ssh`, every destination is allowed unless the application passes `allowDestination`. The filter sees canonical
   forms: an IP literal in any spelling (`127.1`, `::ffff:127.0.0.1`) as its canonical address, and a host name both as
   given and as each address it resolves to here, and the connection goes only to an address that passed. A forwarding started
-  from `ssh_config` (`RemoteForward port`) is filtered by `PermitRemoteOpen` instead, with `ssh`'s rules: an IP literal is still
+  from `ssh_config` (`RemoteForward port`, only when `[bind:]port` is all there is: a line with a mistyped target is refused, not
+  read as one) is filtered by `PermitRemoteOpen` instead, with `ssh`'s rules: an IP literal is still
   compared in canonical form, but a host name is compared only as given and then resolved and connected to here, so an entry
   that names a host trusts this machine's resolver for it. Unset, `PermitRemoteOpen` allows everything, as in `ssh`; an entry
   that does not parse allows nothing.
@@ -276,7 +286,8 @@ threat can usually read the data where the application uses it anyway. With comp
   `Timeout.InfiniteTimeSpan`, a handler that ignores its token holds disposal up for as long as it runs. A connection that the client
   takes only after disposal has gathered the ones it waits for is closed without reaching the handler: none escapes the bound.
 - **Agent forwarding** relays the agent protocol unchanged, as `ssh -A` does: while the connection is up, the server can ask the
-  agent to sign with any of its keys. Forward the agent only to servers you trust, and narrow what it can do: with
+  agent to sign with any of its keys. A `ForwardAgent` in `ssh_config` that names an agent (a path or a variable) forwards that
+  one, never the agent used to log in in its place. Forward the agent only to servers you trust, and narrow what it can do: with
   `ForwardAgentFilter`, destination constraints (`ssh-add -h`), or the agent's own confirmation (`ssh-add -c`) for sensitive keys.
   Each agent channel the server opens makes a connection to the local agent (or is served by the in-process one), so agent
   channels count against `SshClientOptions.MaxForwardedConnections` with the forwarded connections; above it, the server's channel
@@ -293,6 +304,10 @@ threat can usually read the data where the application uses it anyway. With comp
     identifier verified, and a login request must then be for that session (and, host-bound, name that host key) or it is refused.
     It proves which server's key exchange the program on the server took part in, not that the server is honest; an older `ssh` that
     does not bind gives no destination.
+  - A binding that fails (a signature that does not verify, a host key type SshSharp cannot check, more than 16 sessions) ends the
+    use of that agent connection: from then on it lists no keys, signs nothing and takes no further binding, as OpenSSH master's
+    agent refuses constrained keys ([6f6dbf10dc](https://github.com/openssh/openssh-portable/commit/6f6dbf10dc)). The hop it was for
+    would otherwise be missing from `ForwardingHostKeys`. Other agent connections are not affected.
   - `ForwardingHostKeys`' first entry is this client's own server (from its key exchange); later hops are as the hops reported them.
   - A refused request is `SSH_AGENT_FAILURE`, as a declined confirmation is. Anything the filter throws refuses the request.
   - Without a filter, nothing changes: a real agent's connection is relayed byte for byte.
@@ -339,7 +354,9 @@ A few limits keep these from getting around what the library enforces elsewhere:
   a log: an agent that cannot be reached is reported by the system error's type or socket error code, not its message, which can
   quote the path.
 - **Adding keys** (`AddKeyAsync`, `AddKeysToAgent`): the private key goes to the agent the application named. `AddKeysToAgent`
-  adds only identity-file keys the server accepted, never keys the application passed in `PrivateKeys`. With `AddKeysToAgent ask`,
+  adds only identity-file keys the server accepted, never keys the application passed in `PrivateKeys`. A key the agent
+  already holds is not added again (nor is any key when the agent does not list its keys), because that would replace its
+  constraints, as in OpenSSH master ([7a5192baa7](https://github.com/openssh/openssh-portable/commit/7a5192baa7)). With `AddKeysToAgent ask`,
   a key goes only after the application's `ConfirmAddKeyToAgent` says yes; without that callback, or in `BatchMode`, none goes,
   so a configuration cannot put keys into the agent unasked. The prompt it gets carries the identity file's path and the key's
   comment, which can name the user; they are given to the application, not logged. The lock passphrase (`LockAsync`) is a managed
@@ -407,12 +424,22 @@ connection, but not read or change it: each host's key is verified end to end, b
 
 - Every reply is parsed as hostile (and fuzzed): lengths, counts and request ids are checked, a packet is at most 1 MiB, a
   directory listing is bounded, and names that are not valid UTF-8 are decoded with replacement characters instead of failing.
+- A listing ends with an error after 1,000,000 entries or 1 GiB of names and paths, and leaves out names over 4,096 characters.
+  A directory transfer, a recursive listing and a recursive delete share that 1 GiB among the listings they hold at once, since
+  a server could otherwise nest large directories. So does a recursive search or delete through `SftpFileSystem`
+  (`SshSharp.IO.Abstractions`), which also stops with an `IOException` more than 1,024 levels down. An upload with `SkipUnchanged` keeps only the listed names that exist locally.
 - Recursive downloads apply the same name checks as SCP (no `.`, `..`, separators, NUL, or Windows device names; `:` and `\`
   only matter on Windows) and keep every path inside the target directory. Uploads skip special files (FIFOs, sockets,
   devices).
 - With `Preserve`, a download applies the server's permission bits (read, write and execute for owner, group and others; never
   set-id or sticky) where this machine has Unix modes, without the local umask, as `sftp -p` does: a server can make what it sends
   world-writable. A directory's mode is applied after its contents, and a name listed twice is fetched once.
+- With `Preserve`, a file that is private on one side is not readable by others on the other side while it is transferred, nor after
+  a transfer that failed: what a download creates has no more than the remote permissions from the start (with the owner's to
+  write), and an existing local file or directory loses anything beyond them before contents go in. An upload creates remote files
+  and directories the same way; an existing remote file keeps its permissions until the upload ends, as with `sftp`. Not covered:
+  the top directory of a transfer, which gets no permissions, and transfers without `Preserve`, whose files get this machine's (or the
+  server's) defaults, usually readable by everyone.
 - With `Preserve`, an upload never sets times or permissions through a path that may have changed since the file or directory was
   created. Another user who can write to the destination could replace it with a symbolic link meanwhile, and a path `SETSTAT`
   would follow the link and apply this user's mode and times to its target, such as a file or directory this user owns. A file's
@@ -462,7 +489,8 @@ connection, but not read or change it: each host's key is verified end to end, b
 - A signature is accepted only for its exact namespace, with SHA-256 or SHA-512, and never with SHA-1 RSA (`ssh-rsa`).
 - An allowed-signers file is parsed strictly, as `ssh-keygen` does: an unknown or repeated option rejects the whole file
   rather than silently dropping a restriction. A `cert-authority` line accepts only user certificates it issued, within their
-  validity, for a principal the certificate names and the line allows.
+  validity, for a principal the certificate names and the line allows, and without critical options: a certificate its authority
+  restricted (`force-command`, `source-address`) cannot sign files or commits.
 
 ### Certificates the application checks or issues
 
@@ -502,8 +530,12 @@ connection, but not read or change it: each host's key is verified end to end, b
 - Names the server sends must be single path components: not empty, `.` or `..`, and free of separators, drive colons and
   control characters (the CVE-2019-6111 pattern). On Windows, device names (`CON`, `NUL`, `COM1`, ...) and names ending
   in a dot or space are refused too.
-- A single-file download refuses a second file or a directory.
-- File modes from the server apply only with `Preserve`, and only the permission bits, never set-id or sticky.
+- When the local path is an existing directory, the top name must be exactly the last component of the remote path, so the server
+  cannot choose which file there to replace (`.bashrc`) or add (`.ssh/authorized_keys`). When the local path does not exist yet, the
+  caller has named the result and the server's name is not used. Names inside a downloaded directory are the server's choice.
+- A single-file download refuses a second file or a directory, and a directory download a second top directory.
+- File modes from the server apply only with `Preserve`, and only the permission bits, never set-id or sticky. They then limit a file
+  or directory from the start, as for SFTP. Without `Preserve`, downloads get this machine's defaults.
 - Remote paths, for downloads and uploads, are part of the command line run on the server (`scp -t <path>`, `scp -f <path>`), so
   how they are written decides whether a path can run a command as the logged-in user: the issue behind CVE-2020-15778 and
   SSH.NET's GHSA-mggc-4xg6-vcxf. `SshScpOptions.PathQuoting` chooses how:
@@ -576,6 +608,11 @@ connection, but not read or change it: each host's key is verified end to end, b
 - `Match exec` runs nothing unless the application opts in with an exec runner.
 - `ProxyCommand` runs by default, as with `ssh`. Applications that load configurations they do not control can turn it off
   with `SshConfigConnectOptions.AllowProxyCommand = false`.
+- Host and user names from the caller, which may be untrusted input, go into those commands (`%h`, `%n`, `%r`). Names with shell
+  metacharacters, glob characters (`*`, `?`, `[`, `]`), control characters, a leading `-`, more than one `%`, white space (in a
+  host name) or white space before a `-` (in a user name) are refused. A `%` in the caller's host name is never expanded: only
+  `HostName` has tokens. A CNAME target or a `HostCanonicalizer` answer that is no plain host name is not used. Names written in
+  the configuration are trusted as written.
 - The password, keyboard-interactive answers and keys given in `SshConfigConnectOptions` (`Password`, `KeyboardInteractive`,
   `PrivateKeys`) go to the destination only: a `ProxyJump` hop, perhaps run by someone else, is never offered them, and logs in
   with its own configuration's identity files and the agent. The same holds for `PasswordProvider` and `ChangePassword`: they are

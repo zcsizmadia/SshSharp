@@ -1111,18 +1111,39 @@ internal sealed class SshTransport : IAsyncDisposable
         return buffer.WrittenSpan.ToArray();
     }
 
-    private static Dictionary<string, string> ParseExtInfo(ReadOnlySpan<byte> payload, IReadOnlyDictionary<string, string> previous)
+    // EXT_INFO messages accepted on a connection, and entries in one, as in OpenSSH's client: a server sends one after its first NEWKEYS and
+    // at most one more during authentication. Each adds to the extensions kept, so any number of them could fill the memory.
+    private const int MaxExtInfoMessages = 2;
+    private const int MaxExtInfoEntries = 1024;
+    private int _extInfoMessages;
+
+    private Dictionary<string, string> ParseExtInfo(ReadOnlySpan<byte> payload, IReadOnlyDictionary<string, string> previous)
     {
+        if (++_extInfoMessages > MaxExtInfoMessages)
+        {
+            throw new SshProtocolException($"The server sent more than {MaxExtInfoMessages} EXT_INFO messages.");
+        }
+
         // RFC 8308 section 2.4: a later EXT_INFO (after authentication) adds to or updates the first one.
         var extensions = new Dictionary<string, string>(previous, StringComparer.Ordinal);
         var reader = new SshReader(payload);
         reader.ReadByte();
         var count = reader.ReadUInt32();
-        for (var i = 0u; i < count && i < 1024; i++)
+        if (count > MaxExtInfoEntries)
+        {
+            throw new SshProtocolException($"The server sent an EXT_INFO message with {count} entries; at most {MaxExtInfoEntries} are accepted.");
+        }
+
+        for (var i = 0u; i < count; i++)
         {
             var name = reader.ReadUtf8String();
             var value = System.Text.Encoding.UTF8.GetString(reader.ReadString());
             extensions[name] = value;
+        }
+
+        if (!reader.Remaining.IsEmpty)
+        {
+            throw new SshProtocolException("The server sent an EXT_INFO message with data after its last entry.");
         }
 
         return extensions;

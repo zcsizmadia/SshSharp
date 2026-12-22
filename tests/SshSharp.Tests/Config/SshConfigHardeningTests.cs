@@ -27,6 +27,10 @@ public class SshConfigHardeningTests
     [Arguments("a'b")]
     [Arguments("x -e sh")] // a space would split %h into extra arguments
     [Arguments("x\t-e")]
+    [Arguments("web*")] // unquoted, the shell would put file names in its place
+    [Arguments("web?")]
+    [Arguments("[a-z]")]
+    [Arguments("%PATH%.example.com")] // cmd.exe would put the variable in its place
     public async Task HostNamesThatWouldBeShellSyntax_AreRefused(string host)
     {
         // %h/%n go into Match exec and ProxyCommand, which run in a shell (CVE-2023-51385).
@@ -44,6 +48,11 @@ public class SshConfigHardeningTests
     [Arguments("a\\b")]
     [Arguments("a\nb")]         // control characters: OpenSSH 10.1
     [Arguments("a\u0007b")]
+    [Arguments("b*b")]
+    [Arguments("b?b")]
+    [Arguments("[a-z]")]
+    [Arguments("%PATH%")]
+    [Arguments("bob -oProxyCommand=evil")] // a space alone is allowed, but not an option after it
     [Arguments("-oProxyCommand=evil")]
     public async Task UserNamesThatWouldBeShellSyntax_AreRefused(string user)
     {
@@ -54,6 +63,33 @@ public class SshConfigHardeningTests
         var options = new SshConfigResolveOptions { LocalUser = "l", HomeDirectory = "/h", User = user, ExecMatcher = (c, _) => { ran.Add(c); return ValueTask.FromResult(false); } };
         await Assert.That(() => Resolve(config, "a", options)).Throws<ArgumentException>();
         await Assert.That(ran).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("%u.example.com")]
+    [Arguments("fe80::1%eth0")]
+    [Arguments("100%")]
+    public async Task PercentInACallersHostName_IsNeverExpanded(string host)
+    {
+        // Only HostName has tokens. A name from untrusted input must not put the local user's name into a DNS lookup, and an address may
+        // have a scope.
+        await Assert.That(Resolve("Port 22\n", host).HostName).IsEqualTo(host);
+        await Assert.That(Resolve("Match final\n Port 2\n", host).HostName).IsEqualTo(host);
+        await Assert.That(Resolve("HostName %h\n", host).HostName).IsEqualTo(host);
+        await Assert.That(Resolve("ProxyCommand nc %h\n", host).ProxyCommand).IsEqualTo("nc " + host);
+    }
+
+    [Test]
+    [Arguments("a;id")]
+    [Arguments("a b")]
+    [Arguments("a*")]
+    [Arguments("-oProxyCommand=evil")]
+    [Arguments("%u.example.com")]
+    public async Task ACanonicalNameThatIsNoHostName_IsNotUsed(string canonical)
+    {
+        // The callback's answer may come from DNS.
+        var options = new SshConfigResolveOptions { LocalUser = "l", HomeDirectory = "/h", HostCanonicalizer = (_, _, _) => ValueTask.FromResult<string?>(canonical) };
+        await Assert.That(Resolve("CanonicalizeHostname yes\nCanonicalDomains example.com\n", "web", options).HostName).IsEqualTo("web");
     }
 
     [Test]

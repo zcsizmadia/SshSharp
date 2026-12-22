@@ -82,8 +82,9 @@ where the server offers it.
   zsh, fish and tcsh.
   A Windows server whose default shell is `cmd.exe` or PowerShell does not read single quotes that way, and a network device reads
   them as part of the name: see [Network devices and Windows servers](#network-devices-and-windows-servers).
-- **Hostile servers.** Every name the server sends must be one path component, and a single-file download accepts exactly one file,
-  so a server cannot write outside the target or add files (CVE-2019-6111). Set-id and sticky bits are never applied.
+- **Hostile servers.** Every name the server sends must be one path component, and a download accepts exactly one top file or
+  directory, so a server cannot write outside the target or add files (CVE-2019-6111). Downloading into an existing directory,
+  that name must be the one you asked for; another fails the transfer with nothing written. Set-id and sticky bits are never applied.
 - **No resume, no listing.** SCP has neither; use SFTP for those.
 - **`ScpCommand`.** `SshScpOptions.ScpCommand` names the program to run on the server, when `scp` is not on its `PATH`.
 - **Tracing.** Each transfer is a span (`SshSharp.Scp.Upload`, `Download`, `UploadDirectory`, `DownloadDirectory`) with the bytes

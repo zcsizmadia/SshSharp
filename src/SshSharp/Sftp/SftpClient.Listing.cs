@@ -71,6 +71,7 @@ public sealed partial class SftpClient
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var slots = new SemaphoreSlim(concurrency, concurrency);
         var started = new List<Task>();
+        var budget = new ListingBudget(MaxListingBytes); // shared by every listing held
         var ahead = 0; // listings started ahead and not reached yet; only the walk changes it
         try
         {
@@ -78,7 +79,7 @@ public sealed partial class SftpClient
             // or for a link from the server again), so a link to a directory the listing is already inside can be told apart.
             var realPath = options.FollowSymbolicLinks ? await GetFullPathAsync(path, stop.Token).ConfigureAwait(false) : null;
             var stack = new Stack<ListedDirectory>();
-            stack.Push(await ReadListingAsync(path, realPath, parent: null, options, stop.Token).ConfigureAwait(false));
+            stack.Push(await ReadListingAsync(path, realPath, parent: null, options, budget, stop.Token).ConfigureAwait(false));
             while (stack.TryPeek(out var directory))
             {
                 cancellationToken.ThrowIfCancellationRequested(); // entries already listed are not returned once cancelled
@@ -86,6 +87,7 @@ public sealed partial class SftpClient
                 if (directory.Next == directory.Entries.Count)
                 {
                     stack.Pop();
+                    budget.Release(directory.Entries);
                     continue;
                 }
 
@@ -213,7 +215,7 @@ public sealed partial class SftpClient
                     real = parentReal.EndsWith('/') ? parentReal + entry.Name : parentReal + "/" + entry.Name;
                 }
 
-                return await ReadListingAsync(entry.FullPath, real, parent, options, token).ConfigureAwait(false);
+                return await ReadListingAsync(entry.FullPath, real, parent, options, budget, token).ConfigureAwait(false);
             }
             finally
             {
@@ -231,10 +233,10 @@ public sealed partial class SftpClient
 
     /// <summary>Reads a directory of a recursive listing whole, and finds the subdirectories (and links, if followed) to descend into.</summary>
     private async Task<ListedDirectory> ReadListingAsync(string path, string? realPath, ListedDirectory? parent, SftpListOptions options,
-        CancellationToken cancellationToken)
+        ListingBudget budget, CancellationToken cancellationToken)
     {
         var entries = new List<SftpFileInfo>();
-        await foreach (var entry in ListDirectoryAsync(path, cancellationToken).ConfigureAwait(false))
+        await foreach (var entry in ListDirectoryAsync(path, budget, cancellationToken).ConfigureAwait(false))
         {
             entries.Add(entry);
         }

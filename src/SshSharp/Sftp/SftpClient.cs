@@ -20,6 +20,16 @@ public sealed partial class SftpClient : IAsyncDisposable
     /// <summary>The most entries one directory listing returns before the server is taken to be looping.</summary>
     internal const long MaxListingEntries = 1_000_000;
 
+    /// <summary>
+    /// The most memory the names and paths of listings may take: of one listing, and of all those a directory transfer, a recursive
+    /// listing or a recursive delete holds at once. A server chooses the names, and a long directory name is repeated in the path of
+    /// every entry, so the number of entries alone does not bound it. Settable for the tests.
+    /// </summary>
+    internal long MaxListingBytes { get; set; } = 1024L * 1024 * 1024;
+
+    /// <summary>The longest name a listing returns, in characters. File systems allow about 255 bytes, some object stores 1024.</summary>
+    internal const int MaxNameLength = 4096;
+
     /// <summary>The most empty NAME replies in a row a listing accepts before the server is taken to be looping.</summary>
     internal const int MaxEmptyBatches = 1_000;
 
@@ -313,7 +323,7 @@ public sealed partial class SftpClient : IAsyncDisposable
 
     /// <summary>
     /// Lists a directory, without <c>.</c> and <c>..</c>. Entries arrive in batches as the server sends them, in the server's order;
-    /// names that cannot be file names in one directory (empty, or with a <c>/</c>) are left out. Up to 8 batches are asked for at once
+    /// names that cannot be file names in one directory (empty, with a <c>/</c>, or over 4,096 characters) are left out. Up to 8 batches are asked for at once
     /// (see the remarks). To list only names that match a pattern, or a whole tree, use
     /// <see cref="ListDirectoryAsync(string, SftpListOptions, CancellationToken)"/>.
     /// </summary>
@@ -321,8 +331,9 @@ public sealed partial class SftpClient : IAsyncDisposable
     /// <para>
     /// Names are UTF-8 in SFTP version 3 as OpenSSH uses it; a name that is not valid UTF-8 (a legacy encoding on the server) is listed with
     /// U+FFFD in place of the bytes it cannot decode, so <see cref="SftpFileInfo.FullPath"/> cannot open it. A listing stops with an error
-    /// (<see cref="SshFailureReason.ProtocolError"/>) after 1,000,000 entries or 1,000 empty batches in a row, so a hostile server cannot make it
-    /// run forever.
+    /// (<see cref="SshFailureReason.ProtocolError"/>) after 1,000,000 entries, 1,000 empty batches in a row, or 1 GiB of names and paths, so a
+    /// hostile server cannot make it run forever or fill the memory. Directory transfers, recursive listings and recursive deletes share
+    /// that 1 GiB among all the listings they hold at once.
     /// </para>
     /// <para>
     /// The batches are pipelined: two READDIR requests go out at once, and twice as many after each batch, up to 8, so a large directory
@@ -331,7 +342,14 @@ public sealed partial class SftpClient : IAsyncDisposable
     /// of its request, however the replies arrive, so the entries come in the same order as one request at a time would give them. Requests still in flight at the end of the listing are answered and dropped before the handle is closed.
     /// </para>
     /// </remarks>
-    public async IAsyncEnumerable<SftpFileInfo> ListDirectoryAsync(string path, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public IAsyncEnumerable<SftpFileInfo> ListDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
+        ListDirectoryAsync(path, new ListingBudget(MaxListingBytes), cancellationToken);
+
+    /// <summary>
+    /// <see cref="ListDirectoryAsync(string, CancellationToken)"/>, its entries counted in <paramref name="budget"/>. A caller that goes on
+    /// to other listings with the same budget releases them when it no longer holds them.
+    /// </summary>
+    private async IAsyncEnumerable<SftpFileInfo> ListDirectoryAsync(string path, ListingBudget budget, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         CheckPath(path);
         var opened = await _channel.RequestAsync(SftpProtocol.OpenDir, w => w.WriteString(path), cancellationToken, CloseOrphanedHandle).ConfigureAwait(false);
@@ -375,12 +393,14 @@ public sealed partial class SftpClient : IAsyncDisposable
 
                 foreach (var (name, longName, attributes) in names)
                 {
-                    if (name is "." or ".." || name.Length == 0 || name.Contains('/') || name.Contains('\0'))
+                    if (name is "." or ".." || name.Length is 0 or > MaxNameLength || name.Contains('/') || name.Contains('\0'))
                     {
                         continue;
                     }
 
-                    yield return new SftpFileInfo(name, prefix + name, longName, attributes);
+                    var entry = new SftpFileInfo(name, prefix + name, longName, attributes);
+                    budget.Add(entry, path);
+                    yield return entry;
                 }
             }
         }
@@ -658,6 +678,7 @@ public sealed partial class SftpClient : IAsyncDisposable
             }
 
             var created = false;
+            var permissions = options.Preserve ? attributes?.Permissions : null;
             var segments = segmented && attributes!.Size is { } size ? (int)Math.Min(options.Segments, size / MinSegmentBytes) : 1;
             var total = segments > 1
                 ? await DownloadSegmentedAsync(handle, remotePath, localPath, attributes!, segments, options, cancellationToken).ConfigureAwait(false)
@@ -685,8 +706,9 @@ public sealed partial class SftpClient : IAsyncDisposable
                 try
                 {
                     var mode = resumeFrom > 0 ? FileMode.Append : options.Overwrite || options.Resume ? FileMode.Create : FileMode.CreateNew;
-                    await using var file = new FileStream(localPath, mode, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true);
+                    await using var file = PreservedMode.OpenWrite(localPath, mode, 64 * 1024, permissions);
                     created = resumeFrom == 0;
+                    PreservedMode.Restrict(file.SafeFileHandle, permissions);
                     return await DownloadHandleAsync(handle, remotePath, file, resumeFrom, attributes?.Size, options, cancellationToken).ConfigureAwait(false);
                 }
                 catch when (created && !options.Resume)
@@ -753,8 +775,11 @@ public sealed partial class SftpClient : IAsyncDisposable
             var created = false;
             try
             {
-                using var file = File.OpenHandle(localPath, mode, FileAccess.Write, FileShare.None, FileOptions.Asynchronous);
+                var permissions = options.Preserve ? attributes.Permissions : null;
+                using var stream = PreservedMode.OpenWrite(localPath, mode, bufferSize: 0, permissions);
                 created = true;
+                var file = stream.SafeFileHandle;
+                PreservedMode.Restrict(file, permissions);
                 RandomAccess.SetLength(file, size);
 
                 using var failed = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -872,7 +897,8 @@ public sealed partial class SftpClient : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(source);
         options ??= new SftpTransferOptions();
         var mode = options.Resume ? FileMode.OpenOrCreate : options.Overwrite ? FileMode.Create : FileMode.CreateNew;
-        var (handle, _) = await OpenHandleAsync(remotePath, mode, FileAccess.Write, cancellationToken).ConfigureAwait(false);
+        var (handle, _) = await OpenHandleAsync(remotePath, mode, FileAccess.Write, PreservedMode.WhileWriting(preserved?.Permissions), cancellationToken)
+            .ConfigureAwait(false);
         var failing = false;
         try
         {
@@ -1036,7 +1062,12 @@ public sealed partial class SftpClient : IAsyncDisposable
 
     // ---- handle operations, also used by SftpFileStream ----
 
-    internal async Task<(byte[] Handle, uint Flags)> OpenHandleAsync(string path, FileMode mode, FileAccess access, CancellationToken cancellationToken)
+    internal Task<(byte[] Handle, uint Flags)> OpenHandleAsync(string path, FileMode mode, FileAccess access, CancellationToken cancellationToken) =>
+        OpenHandleAsync(path, mode, access, permissions: null, cancellationToken);
+
+    // permissions: for a file this creates (the server's umask applies); null for the server's default.
+    private async Task<(byte[] Handle, uint Flags)> OpenHandleAsync(string path, FileMode mode, FileAccess access, UnixFileMode? permissions,
+        CancellationToken cancellationToken)
     {
         CheckPath(path);
         var flags = access switch
@@ -1071,7 +1102,7 @@ public sealed partial class SftpClient : IAsyncDisposable
         {
             w.WriteString(path);
             w.WriteUInt32(flags);
-            w.WriteUInt32(0); // no attributes: the server's defaults (0666 less its umask)
+            new SftpFileAttributes { Permissions = permissions }.Write(w); // none: the server's defaults (0666 less its umask)
         }, cancellationToken, CloseOrphanedHandle).ConfigureAwait(false);
         return (ExpectHandle(reply, "Opening", path), flags);
     }
@@ -1751,7 +1782,8 @@ public sealed class SftpTransferOptions
     /// download to Windows keeps the times only, and an upload from Windows sends none. Unlike OpenSSH, setuid, setgid and the sticky bit
     /// are never copied, so a server cannot hand this machine a setuid file. An upload sets a file's attributes through its open handle
     /// before closing it, and a directory's without following a symbolic link (<c>lsetstat@openssh.com</c>, where the server has it), so
-    /// another user who replaces either with a link meanwhile cannot have them applied to the link's target.
+    /// another user who replaces either with a link meanwhile cannot have them applied to the link's target. What a transfer creates has no
+    /// more than these permissions from the start (with the owner's to write), and so does a local file or directory it replaces or fills.
     /// </summary>
     public bool Preserve { get; init; }
 

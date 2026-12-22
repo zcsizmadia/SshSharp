@@ -67,6 +67,11 @@ public sealed class ScpInteropTests : IDisposable
             await client.DownloadFileAsync($"{remote}/big copy.bin", back, cancellationToken: Timeout());
             await Assert.That((await File.ReadAllBytesAsync(back)).AsSpan().SequenceEqual(content)).IsTrue();
 
+            // Into a directory that exists: a real scp sends the name that was asked for.
+            var into = Directory.CreateDirectory(Path.Combine(_dir, "into")).FullName;
+            await client.DownloadFileAsync($"{remote}/big copy.bin", into, cancellationToken: Timeout());
+            await Assert.That((await File.ReadAllBytesAsync(Path.Combine(into, "big copy.bin"))).AsSpan().SequenceEqual(content)).IsTrue();
+
             // A stream, read back into a stream.
             await client.UploadAsync(new MemoryStream("hello from a stream\n"u8.ToArray()), $"{remote}/note.txt", cancellationToken: Timeout());
             using var memory = new MemoryStream();
@@ -94,6 +99,9 @@ public sealed class ScpInteropTests : IDisposable
             await client.DownloadDirectoryAsync($"{remote}/up", down, new SshScpOptions { Preserve = true }, Timeout());
             await Assert.That(await File.ReadAllTextAsync(Path.Combine(down, "a.txt"))).IsEqualTo("A");
             await Assert.That(await File.ReadAllTextAsync(Path.Combine(down, "sub", "b.txt"))).IsEqualTo("B");
+            // The trailing slash is not part of the name. AsyncSSH's server takes it to end in an empty one, which no download accepts.
+            await client.DownloadDirectoryAsync(RealServer.IsAsyncSsh ? $"{remote}/up" : $"{remote}/up/", into, cancellationToken: Timeout());
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(into, "up", "sub", "b.txt"))).IsEqualTo("B");
             await Assert.That(File.GetLastWriteTimeUtc(Path.Combine(down, "sub", "b.txt"))).IsEqualTo(stamp);
 
             // A missing file is a transfer error with the server's own words.

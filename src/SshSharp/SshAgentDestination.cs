@@ -69,7 +69,7 @@ public sealed record SshAgentDestination
     /// <summary>
     /// A destination as <c>ssh-add -h</c> takes it: <c>[user@]host</c>, or <c>from&gt;[user@]host</c> for a hop from another host. Host keys
     /// come from <paramref name="knownHosts"/>, as ssh-add looks them up: each matching key, and <c>@cert-authority</c> keys as authorities;
-    /// <c>@revoked</c> keys are left out.
+    /// keys marked <c>@revoked</c> for the host in any of the files are left out, also where another line lists them.
     /// </summary>
     /// <exception cref="FormatException">The specification is malformed, or a host has no keys in <paramref name="knownHosts"/>.</exception>
     public static SshAgentDestination Parse(string specification, params KnownHostsFile[] knownHosts)
@@ -106,8 +106,11 @@ public sealed record SshAgentDestination
             throw new FormatException("A host in the destination is not [user@]host.");
         }
 
-        var keys = knownHosts.SelectMany(file => file.Find(host))
-            .Where(entry => entry.Marker != KnownHostsMarker.Revoked)
+        // A revoked key is left out wherever it is listed, not only its @revoked line: whoever holds it could pose as the host.
+        var entries = knownHosts.SelectMany(file => file.Find(host)).ToList();
+        var revoked = entries.Where(entry => entry.Marker == KnownHostsMarker.Revoked).ToList();
+        var keys = entries
+            .Where(entry => !revoked.Any(r => r.PublicKey.Span.SequenceEqual(entry.PublicKey.Span)))
             .Select(entry => new SshAgentHostKey(entry.PublicKey, entry.Marker == KnownHostsMarker.CertAuthority))
             .ToList();
         if (keys.Count == 0)

@@ -74,32 +74,45 @@ internal sealed class SftpDirectory(SftpFileSystem fileSystem) : IDirectory
         }
     }
 
-    private void DeleteTree(string full)
+    private void DeleteTree(string root)
     {
-        var entries = fileSystem.Run(full, true, async (sftp, ct) =>
+        // A loop over the directories it is inside, not recursion: the server decides how deep the tree is, and every level of
+        // recursion takes stack (a secondary thread's stack is 512 KiB on macOS).
+        var held = new HeldListings(fileSystem);
+        var levels = new Stack<DeleteLevel>();
+        levels.Push(new DeleteLevel(root, held.Read(root, 0)));
+        while (levels.TryPeek(out var level))
         {
-            var list = new List<SftpFileInfo>();
-            await foreach (var entry in sftp.ListDirectoryAsync(full, ct).ConfigureAwait(false))
+            if (level.Next == level.Entries.Count)
             {
-                list.Add(entry);
+                levels.Pop();
+                held.Release(level.Entries);
+                var full = level.Full;
+                fileSystem.Run(full, true, (sftp, ct) => sftp.DeleteDirectoryAsync(full, ct));
+                continue;
             }
 
-            return list;
-        }, retry: true);
-        foreach (var entry in entries)
-        {
-            var child = RemotePath.Join(full, entry.Name);
+            var entry = level.Entries[level.Next++];
+            var child = RemotePath.Join(level.Full, entry.Name);
             if (entry.Attributes.IsDirectory)
             {
-                DeleteTree(child);
+                levels.Push(new DeleteLevel(child, held.Read(child, levels.Count)));
             }
             else
             {
                 fileSystem.Run(child, false, (sftp, ct) => sftp.DeleteFileAsync(child, ct));
             }
         }
+    }
 
-        fileSystem.Run(full, true, (sftp, ct) => sftp.DeleteDirectoryAsync(full, ct));
+    /// <summary>A directory being deleted: its entries, and how many of them are done.</summary>
+    private sealed class DeleteLevel(string full, List<HeldListings.Item> entries)
+    {
+        public string Full { get; } = full;
+
+        public List<HeldListings.Item> Entries { get; } = entries;
+
+        public int Next { get; set; }
     }
 
     public void Move(string sourceDirName, string destDirName)

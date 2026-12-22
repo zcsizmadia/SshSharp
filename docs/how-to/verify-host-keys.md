@@ -46,6 +46,7 @@ Nothing a man in the middle could use is given to the server:
 | `Password`, `PasswordProvider`, `ChangePassword` | Not used, and the provider is not asked. |
 | `KeyboardInteractive` (and a password answering it) | Not used. |
 | `PrivateKeys`, the agent's keys, GSS-API | Used as usual. |
+| `SshGssapiOptions.DelegateCredentials` | No ticket is delegated: Kerberos only logs in. |
 | `ForwardAgent` | Not forwarded: not asked for, and the server's agent channels are refused. |
 | `LocalForward`, `RemoteForward`, `DynamicForward` | Not started (logged); with `ExitOnForwardFailure`, the connection fails with `SshHostKeyException`. |
 | `ForwardLocalPortAsync`, `ForwardRemotePortAsync`, `ForwardDynamicPortAsync` and the other forwarding methods | Throw `SshHostKeyException`, "Port forwarding is disabled to avoid man-in-the-middle attacks". |

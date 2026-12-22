@@ -147,11 +147,17 @@ public sealed class SshAllowedSigners
         return false;
     }
 
-    /// <summary>The signature's user certificate when <paramref name="entry"/>'s authority issued it, its signature holds and it is valid at the time.</summary>
+    /// <summary>
+    /// The signature's user certificate when <paramref name="entry"/>'s authority issued it, its signature holds, it is valid at the time
+    /// and it has no critical option. Those restrict what the certificate is for (<c>force-command</c>, <c>source-address</c>), and a
+    /// verifier must refuse the ones it cannot enforce: here all of them, since a signature shows neither. ssh-keygen allows only
+    /// <c>verify-required</c>, for FIDO keys, whose signatures SshSharp does not verify.
+    /// </summary>
     private static SshCertificate? UsableCertificate(SshSignature signature, Entry entry, DateTimeOffset at) =>
         signature.Certificate is { Type: SshCertificateType.User } certificate
             && certificate.AuthorityKey.Span.SequenceEqual(entry.Key)
             && at >= certificate.ValidAfter && at < certificate.ValidBefore
+            && certificate.CriticalOptions.Count == 0
             && certificate.VerifySignature()
             ? certificate
             : null;

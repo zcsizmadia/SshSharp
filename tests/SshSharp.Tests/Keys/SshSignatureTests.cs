@@ -417,6 +417,35 @@ public class SshSignatureTests
     }
 
     [Test]
+    [Arguments("force-command", "/usr/bin/backup")]
+    [Arguments("source-address", "192.0.2.0/24")]
+    [Arguments("verify-required", "")] // for FIDO keys, whose signatures SshSharp does not verify
+    [Arguments("restriction@example.com", "x")] // unknown: a verifier must refuse what it does not understand
+    public async Task AllowedSigners_RefuseACertificateWithACriticalOption(string name, string value)
+    {
+        using var authority = Generate(SshKeyType.Ed25519, 0);
+        using var key = Generate(SshKeyType.EcdsaNistp256, 0);
+        var signers = SshAllowedSigners.Parse($"*@example.com cert-authority {KeyText(authority)}\n");
+
+        async Task<SshSignature> SignWith(params (string Name, string Value)[] options)
+        {
+            var blob = TestKeys.Certificate(authority, key.PublicKey.ToArray(), SshCertificateType.User, ["dev@example.com"], criticalOptions: options);
+            using var certified = key.WithCertificate(SshCertificate.Parse(TestKeys.CertificateLine(blob)));
+            return await SshSignature.SignAsync(certified, Message, "git");
+        }
+
+        var restricted = await SignWith((name, value));
+        await Assert.That(restricted.Verify(Message, "git")).IsTrue(); // the signature itself holds; who may sign is the file's to say
+        await Assert.That(signers.Verify(restricted, "dev@example.com", Message, "git")).IsFalse();
+        await Assert.That(await signers.VerifyAsync(restricted, "dev@example.com", new MemoryStream(Message), "git")).IsFalse();
+        await Assert.That(signers.FindPrincipals(restricted)).IsEmpty();
+
+        var plain = await SignWith();
+        await Assert.That(signers.Verify(plain, "dev@example.com", Message, "git")).IsTrue();
+        await Assert.That(signers.FindPrincipals(plain)).IsEquivalentTo(["dev@example.com"]);
+    }
+
+    [Test]
     public async Task AllowedSigners_RefuseACertificateItsAuthoritySignedWithSha1()
     {
         // As OpenSSH master (9327423571): a cert-authority line does not vouch for a certificate the authority signed with ssh-rsa

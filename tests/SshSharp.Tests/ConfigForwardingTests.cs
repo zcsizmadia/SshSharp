@@ -203,6 +203,41 @@ public sealed class ConfigForwardingTests : IDisposable
         await Assert.That(error.Message).Contains("RemoteForward");
     }
 
+    [Test]
+    [Arguments("70000 intranet:80")]
+    [Arguments("2222 db:0")]
+    [Arguments("2222 db.example.com")]
+    [Arguments("2222 intranet:80 other:81")]
+    [Arguments("2222:intranet:80")]
+    [Arguments("[::1]2222")]
+    public async Task ARemoteForwardThatIsMistyped_IsNotStarted_LeastOfAllAsASocksProxy(string spec)
+    {
+        var (server, client) = await ConnectAsync($" RemoteForward {spec}\n");
+        await using (server)
+        await using (client)
+        {
+            await Assert.That(client.RemoteForwardings).IsEmpty();
+            await Assert.That(server.RemoteForwards).IsEmpty();
+        }
+    }
+
+    [Test]
+    [Arguments("2222", "localhost")]
+    [Arguments("*:2222", "")]
+    [Arguments("192.0.2.1:2222", "192.0.2.1")]
+    [Arguments("[::1]:2222", "::1")]
+    [Arguments("gateway.example.com:2222", "gateway.example.com")]
+    public async Task ARemoteForwardOfAPortAlone_IsASocksProxy_AtItsBindAddress(string spec, string bind)
+    {
+        var (server, client) = await ConnectAsync($" RemoteForward {spec}\n");
+        await using (server)
+        await using (client)
+        {
+            await Assert.That(client.RemoteForwardings.Count).IsEqualTo(1);
+            await Assert.That(server.RemoteForwards[2222]).IsEqualTo(bind);
+        }
+    }
+
     /// <summary>A local service on IPv4 loopback that answers each connection with "OK" and counts them.</summary>
     private sealed class OkService : IDisposable
     {

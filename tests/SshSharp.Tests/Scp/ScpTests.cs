@@ -263,6 +263,70 @@ public sealed class ScpTests : IDisposable
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task PreservedPermissions_HoldWhileTheContentsArrive(bool existing)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Skip.Test("Unix modes only.");
+            return;
+        }
+
+        const UnixFileMode others = (UnixFileMode)0x3F; // 0077
+        var target = Path.Combine(_dir, "private");
+        var file = Path.Combine(target, "key");
+        if (existing)
+        {
+            Directory.CreateDirectory(target);
+            await System.IO.File.WriteAllTextAsync(file, "old");
+            System.IO.File.SetUnixFileMode(target, (UnixFileMode)0x1ED); // 0755
+            System.IO.File.SetUnixFileMode(file, (UnixFileMode)0x1A4); // 0644
+        }
+
+        var during = new List<UnixFileMode>();
+        await using var server = new FakeSessionServer
+        {
+            OnExec = async script =>
+            {
+                var input = new Input(script);
+                await input.ByteAsync();
+                await script.StdoutAsync(Text("D0700 0 private\n"));
+                await input.ByteAsync();
+                await script.StdoutAsync(Text("C0400 6 key\n"));
+                await input.ByteAsync(); // acknowledged: the local file is open
+                if (!OperatingSystem.IsWindows())
+                {
+                    var into = existing ? Path.Combine(target, "private") : target;
+                    during.Add(System.IO.File.GetUnixFileMode(into));
+                    during.Add(System.IO.File.GetUnixFileMode(Path.Combine(into, "key")));
+                }
+
+                await script.StdoutAsync([.. Text("secret"), 0]);
+                await input.ByteAsync();
+                await script.StdoutAsync(Text("E\n"));
+                await input.ByteAsync();
+                await script.FinishAsync(0);
+            },
+        };
+        if (existing)
+        {
+            // An existing target gets the directory inside it, as with scp -r.
+            Directory.Move(target, target + "-there");
+            Directory.CreateDirectory(target);
+            Directory.Move(target + "-there", Path.Combine(target, "private"));
+            file = Path.Combine(target, "private", "key");
+        }
+
+        await using var client = await ConnectAsync(server);
+        await client.DownloadDirectoryAsync("/srv/private", target, new SshScpOptions { Preserve = true }, Timeout());
+
+        await Assert.That(during.Count).IsEqualTo(2);
+        await Assert.That(during.All(mode => (mode & others) == 0)).IsTrue();
+        await Assert.That(System.IO.File.GetUnixFileMode(file)).IsEqualTo(UnixFileMode.UserRead);
+    }
+
+    [Test]
     [Arguments("../escape.txt")]
     [Arguments("..")]
     [Arguments(".")]
@@ -279,6 +343,108 @@ public sealed class ScpTests : IDisposable
         var error = await Assert.ThrowsAsync<SshException>(() => client.DownloadFileAsync("/innocent.txt", target, cancellationToken: Timeout()));
         await Assert.That(error!.Reason).IsEqualTo(SshFailureReason.TransferFailed);
         await Assert.That(Directory.EnumerateFileSystemEntries(_dir, "*", SearchOption.AllDirectories).Where(p => !p.StartsWith(target, StringComparison.Ordinal) || p != target)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(".bashrc")] // a name of the server's choosing
+    [Arguments("Report.csv")] // compared exactly: on a case-sensitive system, another file
+    [Arguments("report.csv.exe")]
+    public async Task AHostileServer_CannotChooseTheNameOfAFile_InAnExistingDirectory(string name)
+    {
+        // CVE-2019-6111 again: one plain name, inside the target, but not the file that was asked for.
+        await using var server = new FakeSessionServer { OnExec = Source(File(name, "owned")) };
+        await using var client = await ConnectAsync(server);
+        var target = Directory.CreateDirectory(Path.Combine(_dir, "home")).FullName;
+        var error = await Assert.ThrowsAsync<SshException>(() => client.DownloadFileAsync("/srv/report.csv", target, cancellationToken: Timeout()));
+        await Assert.That(error!.Reason).IsEqualTo(SshFailureReason.TransferFailed);
+        await Assert.That(Directory.EnumerateFileSystemEntries(target)).IsEmpty();
+    }
+
+    [Test]
+    public async Task AHostileServer_CannotChooseTheNameOfADirectory_InAnExistingDirectory()
+    {
+        await using var server = new FakeSessionServer
+        {
+            OnExec = Source([Text("D0700 0 .ssh\n"), .. File("authorized_keys", "owned"), Text("E\n")]),
+        };
+        await using var client = await ConnectAsync(server);
+        var target = Directory.CreateDirectory(Path.Combine(_dir, "home")).FullName;
+        var error = await Assert.ThrowsAsync<SshException>(() => client.DownloadDirectoryAsync("/srv/project", target, cancellationToken: Timeout()));
+        await Assert.That(error!.Reason).IsEqualTo(SshFailureReason.TransferFailed);
+        await Assert.That(Directory.EnumerateFileSystemEntries(target)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("project", true)] // the right name twice
+    [Arguments(".ssh", true)]
+    [Arguments("other", false)] // into a new directory, where the first name is not used
+    public async Task AHostileServer_CannotSendASecondDirectory(string second, bool targetExists)
+    {
+        await using var server = new FakeSessionServer
+        {
+            OnExec = Source([
+                Text("D0755 0 project\n"), .. File("a.txt", "A"), Text("E\n"),
+                Text($"D0755 0 {second}\n"), .. File("b.txt", "owned"), Text("E\n")]),
+        };
+        await using var client = await ConnectAsync(server);
+        var target = Path.Combine(_dir, "home");
+        if (targetExists)
+        {
+            Directory.CreateDirectory(target);
+        }
+
+        var error = await Assert.ThrowsAsync<SshException>(() => client.DownloadDirectoryAsync("/srv/project", target, cancellationToken: Timeout()));
+        await Assert.That(error!.Reason).IsEqualTo(SshFailureReason.TransferFailed);
+        await Assert.That(Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories).Select(p => Path.GetFileName(p)!)).IsEquivalentTo(new[] { "a.txt" });
+    }
+
+    [Test]
+    [Arguments("/srv/project", "project", SshScpPathQuoting.Posix)]
+    [Arguments("/srv/project//", "project", SshScpPathQuoting.Posix)] // scp drops trailing slashes from the name it sends
+    [Arguments("project", "project", SshScpPathQuoting.Posix)]
+    [Arguments("/srv/it's [1]*", "it's [1]*", SshScpPathQuoting.Posix)] // quoted, so not a pattern: scp sends it as written
+    [Arguments(@"C:\srv\project", "project", SshScpPathQuoting.DoubleQuote)]
+    [Arguments("C:/srv/project/", "project", SshScpPathQuoting.DoubleQuote)]
+    [Arguments("flash:project", "project", SshScpPathQuoting.None)]
+    public async Task IntoAnExistingDirectory_TheRequestedNameIsUsed(string remotePath, string name, SshScpPathQuoting quoting)
+    {
+        if (OperatingSystem.IsWindows() && name.Contains('*'))
+        {
+            return; // not a name Windows can hold
+        }
+
+        var options = new SshScpOptions { PathQuoting = quoting };
+        await using (var server = new FakeSessionServer { OnExec = Source([Text($"D0755 0 {name}\n"), .. File("a.txt", "A"), Text("E\n")]) })
+        {
+            await using var client = await ConnectAsync(server);
+            var target = Directory.CreateDirectory(Path.Combine(_dir, "trees")).FullName;
+            await client.DownloadDirectoryAsync(remotePath, target, options, Timeout());
+            await Assert.That(await System.IO.File.ReadAllTextAsync(Path.Combine(target, name, "a.txt"))).IsEqualTo("A");
+        }
+
+        await using (var server = new FakeSessionServer { OnExec = Source(File(name, "B")) })
+        {
+            await using var client = await ConnectAsync(server);
+            var target = Directory.CreateDirectory(Path.Combine(_dir, "files")).FullName;
+            await client.DownloadFileAsync(remotePath, target, options, Timeout());
+            await Assert.That(await System.IO.File.ReadAllTextAsync(Path.Combine(target, name))).IsEqualTo("B");
+        }
+    }
+
+    [Test]
+    public async Task ARemotePathWithoutAName_NeedsANewLocalPath()
+    {
+        // "/" names nothing to compare the server's answer with, so an existing directory takes nothing from it.
+        await using var server = new FakeSessionServer { OnExec = Source([Text("D0755 0 root\n"), .. File("a.txt", "A"), Text("E\n")]) };
+        await using var client = await ConnectAsync(server);
+        var target = Directory.CreateDirectory(Path.Combine(_dir, "existing")).FullName;
+        var error = await Assert.ThrowsAsync<SshException>(() => client.DownloadDirectoryAsync("/", target, cancellationToken: Timeout()));
+        await Assert.That(error!.Reason).IsEqualTo(SshFailureReason.TransferFailed);
+        await Assert.That(Directory.EnumerateFileSystemEntries(target)).IsEmpty();
+
+        var fresh = Path.Combine(_dir, "fresh");
+        await client.DownloadDirectoryAsync("/", fresh, cancellationToken: Timeout());
+        await Assert.That(await System.IO.File.ReadAllTextAsync(Path.Combine(fresh, "a.txt"))).IsEqualTo("A");
     }
 
     [Test]
@@ -330,6 +496,22 @@ public sealed class ScpTests : IDisposable
             var error = await Assert.ThrowsAsync<SshException>(() => client.DownloadFileAsync("/a.txt", _dir, cancellationToken: Timeout()));
             await Assert.That(error!.Message).Contains("directory");
         }
+    }
+
+    [Test]
+    public async Task AFloodOfErrors_IsReportedInPart()
+    {
+        // The source may report any number of files it could not send; only the first ones are kept.
+        await using var server = new FakeSessionServer
+        {
+            OnExec = Source([.. Enumerable.Range(1, 500).Select(i => Text($"\x01scp: /srv/{i}: Permission denied\n"))]),
+        };
+        await using var client = await ConnectAsync(server);
+        var error = await Assert.ThrowsAsync<SshException>(() => client.DownloadDirectoryAsync("/srv", Path.Combine(_dir, "new"), cancellationToken: Timeout()));
+        await Assert.That(error!.Reason).IsEqualTo(SshFailureReason.TransferFailed);
+        await Assert.That(error.Message).Contains("/srv/20:");
+        await Assert.That(error.Message).DoesNotContain("/srv/21:");
+        await Assert.That(error.Message).Contains("480 more");
     }
 
     [Test]

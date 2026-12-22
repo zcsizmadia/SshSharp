@@ -37,7 +37,8 @@ internal sealed class SshConfigResolver(IReadOnlyList<SshConfigDocument> documen
         var canonicalName = TryCanonicalize();
         if (canonicalName is not null)
         {
-            _values["hostname"] = [canonicalName];
+            // A name, not a HostName to expand: % is escaped (the caller's name can have one).
+            _values["hostname"] = [canonicalName.Replace("%", "%%", StringComparison.Ordinal)];
         }
 
         if (canonicalize || _wantFinalPass)
@@ -308,9 +309,10 @@ internal sealed class SshConfigResolver(IReadOnlyList<SshConfigDocument> documen
         }
 
         var canonical = answers.Canonical(host, domains);
-        if (canonical is null)
+        if (canonical is null || !SshConfig.IsSafeDnsName(canonical))
         {
             RequireFallbackLocal();
+            return null;
         }
 
         return canonical;
@@ -411,7 +413,7 @@ internal sealed class SshConfigResolver(IReadOnlyList<SshConfigDocument> documen
     private string FollowCname(string name, string canonicalName)
     {
         var target = canonicalName.TrimEnd('.');
-        if (target.Length == 0 || string.Equals(name, target, StringComparison.Ordinal))
+        if (target.Length == 0 || string.Equals(name, target, StringComparison.Ordinal) || !SshConfig.IsSafeDnsName(target))
         {
             return name;
         }

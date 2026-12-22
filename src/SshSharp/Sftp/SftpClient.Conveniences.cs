@@ -130,7 +130,7 @@ public sealed partial class SftpClient
 
         // A server that limits open handles keeps one free for the caller's other work.
         var walkers = Limits.MaxOpenHandles is { } handles ? Math.Clamp(handles - 1, 1, DeleteWalkers) : DeleteWalkers;
-        using var deletion = new TreeDeletion(walkers, cancellationToken);
+        using var deletion = new TreeDeletion(walkers, new ListingBudget(MaxListingBytes), cancellationToken);
         await deletion.RunAsync(token => DeleteTreeAsync(path, 0, deletion, token)).ConfigureAwait(false);
     }
 
@@ -170,7 +170,7 @@ public sealed partial class SftpClient
         // Listed whole first: the listing's handle is closed before anything in the directory is deleted.
         var entries = new List<SftpFileInfo>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        await foreach (var entry in ListDirectoryAsync(directory, cancellationToken).ConfigureAwait(false))
+        await foreach (var entry in ListDirectoryAsync(directory, deletion.Listings, cancellationToken).ConfigureAwait(false))
         {
             if (seen.Add(entry.Name))
             {
@@ -235,6 +235,7 @@ public sealed partial class SftpClient
         // all be deleted stops here rather than being removed.
         await Task.WhenAll(started).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        deletion.Listings.Release(entries);
         await deletion.Requests.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -290,11 +291,15 @@ public sealed partial class SftpClient
         private Exception? _firstFailure;
         private int _running;
 
-        public TreeDeletion(int walkers, CancellationToken cancellationToken)
+        public TreeDeletion(int walkers, ListingBudget listings, CancellationToken cancellationToken)
         {
+            Listings = listings;
             _failed = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _walkers = new SemaphoreSlim(walkers - 1, walkers - 1); // the first walker is the caller's own
         }
+
+        /// <summary>What the listings held by all the walkers may take together.</summary>
+        public ListingBudget Listings { get; }
 
         /// <summary>The REMOVE and RMDIR requests in flight.</summary>
         public SemaphoreSlim Requests { get; } = new(DeleteRequestsInFlight, DeleteRequestsInFlight);

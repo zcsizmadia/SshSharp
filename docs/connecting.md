@@ -222,7 +222,7 @@ These options shape the connection itself. [Tune and inspect a connection](how-t
   `ssh_config`'s `TCPKeepAlive` (on unless it says `no`, as in `ssh`) and `IPQoS` have been applied, so what it sets wins.
 - **`ConnectionAttempts`** tries a server that could not be reached again, one second apart, as `ssh_config`'s directive does
   (default 1). `ConnectTimeout` bounds all the attempts together.
-- **`VersionAddendum`** adds a comment to the client's identification line (`SSH-2.0-SshSharp_1.3.0 inventory-sync/3.4`), which
+- **`VersionAddendum`** adds a comment to the client's identification line (`SSH-2.0-SshSharp_1.3.1 inventory-sync/3.4`), which
   servers log. It is sent unencrypted, so it must not hold anything secret or personal.
 - **`ChannelWindowSize`** (default 2 MiB) and **`ChannelMaxPacketSize`** (default 32 KiB) set how much the server may send on
   each channel before waiting, and in what packet size. A channel moves at most one window per round trip, so a larger window speeds
@@ -387,7 +387,8 @@ refuses the request, and the call throws an `SshException`.
 `SshConfigConnectOptions.StartForwardings = true` (off by default: they open listening ports). They are disposed with the
 client, and `client.LocalForwardings`, `RemoteForwardings` and `DynamicForwardings` list them. `RemoteForward` with just a
 port (`RemoteForward 1080`) is remote dynamic forwarding, with every destination allowed, as in ssh, unless `PermitRemoteOpen` lists
-the ones allowed (`host:port` entries, `*` for any host or port, or `none`; names are compared as given, without lookups). `RemoteForward` with a
+the ones allowed (`host:port` entries, `*` for any host or port, or `none`; names are compared as given, without lookups). A line whose target is mistyped (`RemoteForward 2222 db:0`) is skipped, or fails the connection with
+`ExitOnForwardFailure`; it never becomes a proxy. `RemoteForward` with a
 socket path (`RemoteForward /run/app.sock 127.0.0.1:3000` or `RemoteForward /remote.sock /local.sock`) is remote Unix-socket
 forwarding, listed in `client.RemoteSocketForwardings`; as in ssh, a target with a `/` in it is a socket path. `LocalForward` takes
 socket paths on either side: `LocalForward /tmp/docker.sock /var/run/docker.sock`, `LocalForward 15432 /run/postgresql/.s.PGSQL.5432`

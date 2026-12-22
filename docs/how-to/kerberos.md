@@ -38,7 +38,8 @@ Host build
 - **Order.** When on, Kerberos is tried first (as in `ssh`'s default order), and only if the server offers it. If it fails (no
   ticket, an unknown service principal), the other methods follow.
 - **Delegation.** `DelegateCredentials = true` forwards your ticket to the server so programs there can authenticate onward as you.
-  Leave it off unless you trust the server.
+  Leave it off unless you trust the server. A server whose changed host key was accepted only by `StrictHostKeyChecking.No` gets
+  no ticket.
 - **Explicit credentials.** `SshGssapiOptions.Credential` takes a user, password and realm instead of the current ticket; read the
   password from a secret store.
 - **Host keys still matter.** The host key is verified as always: `gssapi-keyex` (Kerberos instead of host keys) is not supported.

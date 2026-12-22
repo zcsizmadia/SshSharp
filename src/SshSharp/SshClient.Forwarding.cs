@@ -941,9 +941,10 @@ public sealed partial class SshClient
                     return;
                 }
 
-                // [bind:]port host:hostport, or [bind:]port alone for remote dynamic forwarding (a SOCKS proxy on this side).
+                // [bind:]port host:hostport, or [bind:]port alone for remote dynamic forwarding (a SOCKS proxy on this side). Only a
+                // single field is the latter: a mistyped target must not open a proxy to everything this machine reaches.
                 var forward = ForwardSpec.ParseForward(spec);
-                var listen = forward?.Listen ?? ForwardSpec.ParseListen(spec)
+                var listen = forward?.Listen ?? (parts.Length == 1 ? ForwardSpec.ParseRemoteDynamic(spec) : null)
                     ?? throw new FormatException("only [bind:]port host:hostport and [bind:]port are supported");
 
                 // ssh asks for the server's loopback when no address is given; "*" means every address.

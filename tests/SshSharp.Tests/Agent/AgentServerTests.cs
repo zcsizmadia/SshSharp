@@ -438,22 +438,88 @@ public class AgentServerTests
         byte[] success = [6], failure = [5];
 
         // A signature by another key, or over another session id, does not bind.
-        await Assert.That(await HandleAsync(server, Bind(hostKey, SessionId, forwarding: true, otherHost.Sign("ecdsa-sha2-nistp256", SessionId)))).IsEquivalentTo(failure);
-        await Assert.That(await HandleAsync(server, Bind(hostKey, SessionId, forwarding: true, hostKey.Sign("ssh-ed25519", new byte[32])))).IsEquivalentTo(failure);
-        await Assert.That(await HandleAsync(server, Bind(hostKey, new byte[129], forwarding: true))).IsEquivalentTo(failure);
-        await Assert.That(await HandleAsync(server, Bind(hostKey, [], forwarding: true))).IsEquivalentTo(failure);
-        await Assert.That(await HandleAsync(server, [.. Bind(hostKey, SessionId, forwarding: true), 0])).IsEquivalentTo(failure);
+        await Assert.That(await HandleAsync(Server(), Bind(hostKey, SessionId, forwarding: true, otherHost.Sign("ecdsa-sha2-nistp256", SessionId)))).IsEquivalentTo(failure);
+        await Assert.That(await HandleAsync(Server(), Bind(hostKey, SessionId, forwarding: true, hostKey.Sign("ssh-ed25519", new byte[32])))).IsEquivalentTo(failure);
+        await Assert.That(await HandleAsync(Server(), Bind(hostKey, new byte[129], forwarding: true))).IsEquivalentTo(failure);
+        await Assert.That(await HandleAsync(Server(), Bind(hostKey, [], forwarding: true))).IsEquivalentTo(failure);
+        await Assert.That(await HandleAsync(Server(), [.. Bind(hostKey, SessionId, forwarding: true), 0])).IsEquivalentTo(failure);
 
         // Forwarding hops bind; the same session again only with the same host key.
         await Assert.That(await HandleAsync(server, Bind(hostKey, SessionId, forwarding: true))).IsEquivalentTo(success);
         await Assert.That(await HandleAsync(server, Bind(hostKey, SessionId, forwarding: true))).IsEquivalentTo(success);
-        await Assert.That(await HandleAsync(server, Bind(otherHost, SessionId, forwarding: true))).IsEquivalentTo(failure);
+        var other = Server();
+        await Assert.That(await HandleAsync(other, Bind(hostKey, SessionId, forwarding: true))).IsEquivalentTo(success);
+        await Assert.That(await HandleAsync(other, Bind(otherHost, SessionId, forwarding: true))).IsEquivalentTo(failure);
 
         // Bound for authentication, the connection takes no other binding.
         var sessionId = RandomNumberGenerator.GetBytes(64);
         await Assert.That(await HandleAsync(server, Bind(otherHost, sessionId, forwarding: false))).IsEquivalentTo(success);
         await Assert.That(await HandleAsync(server, Bind(otherHost, RandomNumberGenerator.GetBytes(32), forwarding: true))).IsEquivalentTo(failure);
         await Assert.That(await HandleAsync(server, Bind(otherHost, sessionId, forwarding: false))).IsEquivalentTo(failure);
+    }
+
+    [Test]
+    [Arguments("signature")]
+    [Arguments("host key type")]
+    [Arguments("session id")]
+    [Arguments("malformed")]
+    [Arguments("other host key")]
+    [Arguments("first hop")]
+    public async Task AfterAFailedBinding_TheConnectionBindsListsAndSignsNoMore(string failure)
+    {
+        // The hop that failed to bind is missing from the path, so what the filter would be shown (and a constrained key checked
+        // against) is not the way the request came. As OpenSSH's agent since 6f6dbf1, for the rest of the connection.
+        using var key = SshPrivateKey.Generate(SshKeyType.Ed25519);
+        using var hostKey = SshPrivateKey.Generate(SshKeyType.Ed25519);
+        using var otherHost = SshPrivateKey.Generate(SshKeyType.Ed25519);
+        var asked = 0;
+        var server = Server((_, _) =>
+        {
+            asked++;
+            return ValueTask.FromResult(true);
+        }, key);
+        var unknownKey = TestKeys.Blob(w =>
+        {
+            w.WriteString("ssh-mldsa-65");
+            w.WriteString(new byte[32]);
+        });
+        byte[] refused = [5];
+
+        if (failure == "first hop")
+        {
+            server.AddForwardingHop(new AgentBinding(unknownKey, SessionId, new byte[64]));
+        }
+        else
+        {
+            byte[] bind = failure switch
+            {
+                "signature" => Bind(hostKey, SessionId, forwarding: true, otherHost.Sign("ssh-ed25519", SessionId)),
+                "host key type" => TestKeys.Blob(w =>
+                {
+                    w.WriteByte(27);
+                    w.WriteString("session-bind@openssh.com");
+                    w.WriteString(unknownKey);
+                    w.WriteString(SessionId);
+                    w.WriteString(new byte[64]);
+                    w.WriteBoolean(true);
+                }),
+                "session id" => Bind(hostKey, new byte[129], forwarding: true),
+                "malformed" => Bind(hostKey, SessionId, forwarding: true)[..^1],
+                _ => Bind(otherHost, SessionId, forwarding: true),
+            };
+            if (failure == "other host key")
+            {
+                await Assert.That(await HandleAsync(server, Bind(hostKey, SessionId, forwarding: true))).IsEquivalentTo(new byte[] { 6 });
+            }
+
+            await Assert.That(await HandleAsync(server, bind)).IsEquivalentTo(refused);
+        }
+
+        await Assert.That(await HandleAsync(server, Bind(hostKey, RandomNumberGenerator.GetBytes(32), forwarding: true))).IsEquivalentTo(refused);
+        await Assert.That(await HandleAsync(server, [11])).IsEquivalentTo(refused);
+        await Assert.That(await HandleAsync(server, Sign(key.PublicKey.Span, Login(key, "ssh-ed25519")))).IsEquivalentTo(refused);
+        await Assert.That(await HandleAsync(server, Sign(key.PublicKey.Span, SshSig("file")))).IsEquivalentTo(refused);
+        await Assert.That(asked).IsEqualTo(0);
     }
 
     [Test]

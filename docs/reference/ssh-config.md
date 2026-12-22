@@ -93,7 +93,7 @@ The `SshClientOptions` lists take an `SshAlgorithmList` in the same `+`, `-`, `^
 | `UpdateHostKeys` | `UpdateHostKeys` | Yes; `ask` uses `ConfirmHostKeyUpdate`. |
 | `HostKeyAlias` | `HostKeyAlias` | Yes. |
 | `RevokedHostKeys` | `RevokedHostKeys` | Yes: key lists and OpenSSH KRLs. In a key list, certificate lines of types SshSharp never accepts (DSA) are skipped, and a malformed certificate of an accepted type refuses the list (see [Host keys](../host-keys.md)). |
-| `KnownHostsCommand` | `KnownHostsCommand` | Only with `AllowKnownHostsCommand = true`; otherwise the connection fails (unless `HostKeyVerifier` is given). |
+| `KnownHostsCommand` | `KnownHostsCommand` | Only with `AllowKnownHostsCommand = true`; otherwise the connection fails (unless `HostKeyVerifier` is given). For a port other than 22 it also runs with `%H` without the port, to find `@revoked` keys. |
 
 ## Authentication
 
@@ -103,13 +103,13 @@ The `SshClientOptions` lists take an `SshAlgorithmList` in the same `+`, `-`, `^
 | `CertificateFile` | `CertificateFiles` | Yes; `<identity>-cert.pub` is found too. |
 | `IdentityAgent` | `IdentityAgent` | Yes (`SSH_AUTH_SOCK`, a path, or `none`). |
 | `IdentitiesOnly` | `IdentitiesOnly` | Yes: only the agent keys that match an `IdentityFile`. |
-| `AddKeysToAgent` | `AddKeysToAgent`, `AddKeysToAgentAsk` | Yes (`yes`, `confirm`, a lifetime); `ask` asks `SshConfigConnectOptions.ConfirmAddKeyToAgent` for each key, and adds nothing without it or in `BatchMode`. |
+| `AddKeysToAgent` | `AddKeysToAgent`, `AddKeysToAgentAsk` | Yes (`yes`, `confirm`, a lifetime); `ask` asks `SshConfigConnectOptions.ConfirmAddKeyToAgent` for each key, and adds nothing without it or in `BatchMode`. A key the agent already holds is left as it is, with its constraints. |
 | `PreferredAuthentications` | `PreferredAuthentications` | Yes. `SshClientOptions.PreferredAuthentications` in code. |
 | `PubkeyAuthentication`, `PasswordAuthentication`, `KbdInteractiveAuthentication` (`ChallengeResponseAuthentication`) | same names | Yes. |
 | `NumberOfPasswordPrompts` | `NumberOfPasswordPrompts` | Yes: how many times `SshConfigConnectOptions.PasswordProvider` is asked (default 3). `SshClientOptions.NumberOfPasswordPrompts` in code. |
 | `GSSAPIAuthentication`, `GSSAPIDelegateCredentials` | `GssapiAuthentication`, `GssapiDelegateCredentials` | Yes (.NET 10 and later). |
 | `BatchMode` | `BatchMode` | Yes: no prompts or passphrase requests. |
-| `ForwardAgent` | `ForwardAgent` | Yes: the agent used for authentication is forwarded; `SshConfigConnectOptions.ForwardAgentFilter` decides what the server may do with it. |
+| `ForwardAgent` | `ForwardAgent` | Yes: with `yes`, the agent used for authentication is forwarded; with a socket path or `$VARIABLE`, the agent it names, or none when the variable is not set. `SshConfigConnectOptions.ForwardAgentFilter` decides what the server may do with it. |
 
 ## Forwarding
 
@@ -118,7 +118,7 @@ Applied only with `SshConfigConnectOptions.StartForwardings = true`, since they 
 | Directive | Property | Notes |
 |---|---|---|
 | `LocalForward` | `LocalForwards` | TCP, and Unix sockets on either side: `/local.sock host:port`, `[bind:]port /remote.sock`, `/local.sock /remote.sock` (a field with a `/` is a path, as in `ssh`; a local one may use `\` on Windows). Paths take tokens and `${VAR}`; only the local one takes `~`, since on the server's side it would name this machine's home directory. The local socket is created owner-only and removed when the forwarding stops. |
-| `RemoteForward` | `RemoteForwards` | TCP, remote dynamic (port only), and Unix-socket forms (the local socket path may use `\` on Windows). Socket paths take tokens and `${VAR}`, expanded here as in `ssh`; the local one takes `~` too. |
+| `RemoteForward` | `RemoteForwards` | TCP, remote dynamic (`[bind:]port` alone, an IPv6 address in brackets; a line with anything after it that is not a valid target is refused, not taken for one), and Unix-socket forms (the local socket path may use `\` on Windows). Socket paths take tokens and `${VAR}`, expanded here as in `ssh`; the local one takes `~` too. |
 | `PermitRemoteOpen` | `PermitRemoteOpen` | The destinations remote dynamic forwarding (`RemoteForward` with a port only) may connect to: `host:port` entries (`[address]:port` for IPv6), with `*` for any host or any port; `any` (the default) or `none`. As in OpenSSH, names are compared as given, with no pattern matching and no address lookup: `localhost:8080` does not allow `127.0.0.1:8080`. Entries that do not parse allow nothing. |
 | `DynamicForward` | `DynamicForwards` | SOCKS 4/4a/5, without authentication, as in `ssh`. In code, `ForwardDynamicPortAsync` can require a SOCKS 5 user name and password. |
 | `GatewayPorts` | `GatewayPorts` | Default bind address for forwardings without one. |

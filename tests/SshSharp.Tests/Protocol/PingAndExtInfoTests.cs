@@ -55,6 +55,37 @@ public class PingAndExtInfoTests
     }
 
     [Test]
+    public async Task AThirdExtInfo_FailsTheConnection()
+    {
+        // A server sends one after the first NEWKEYS and one during authentication; more could only fill memory with new names.
+        await using var server = new FakeSessionServer
+        {
+            ExtInfoDuringAuth = new Dictionary<string, string> { ["extra@example.com"] = "0" },
+            ExtInfoDuringAuthCount = 2,
+        };
+        var error = await Assert.ThrowsAsync<SshException>(() => ConnectAsync(server));
+        await Assert.That(error!.Reason).IsEqualTo(SshFailureReason.ProtocolError);
+    }
+
+    [Test]
+    [Arguments(1024, true)] // server-sig-algs and 1023 more
+    [Arguments(1025, false)]
+    public async Task AnExtInfoWithTooManyEntries_FailsTheConnection(int entries, bool accepted)
+    {
+        var extensions = Enumerable.Range(1, entries - 1).ToDictionary(i => $"extension-{i}@example.com", _ => "0");
+        await using var server = new FakeSessionServer(new FakeServerOptions { ExtraExtensions = extensions });
+        if (accepted)
+        {
+            await using var client = await ConnectAsync(server);
+            await Assert.That(client.Connection.ServerExtensions).ContainsKey("extension-1023@example.com");
+            return;
+        }
+
+        var error = await Assert.ThrowsAsync<SshException>(() => ConnectAsync(server));
+        await Assert.That(error!.Reason).IsEqualTo(SshFailureReason.ProtocolError);
+    }
+
+    [Test]
     public async Task APingTheServerDropsDuringAKeyExchange_IsSentAgainAfterIt()
     {
         // OpenSSH never answers a PING that arrives while it re-keys; the client used to wait for that pong forever.

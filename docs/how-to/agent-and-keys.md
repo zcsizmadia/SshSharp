@@ -99,7 +99,9 @@ It answers as `ssh-agent` does, read-only:
   `sudo`. A key behind an `SshKeySigner` sees data of another form as `SshSignaturePurpose.Other`, and a
   [filter](#decide-what-a-forwarded-agent-may-do) can limit a forwarded agent to the purposes you know.
 - It binds connections to sessions (`session-bind@openssh.com`) and answers RFC 9987's `query`. On a connection bound for a login,
-  it signs only that session's login request, as `ssh-agent` does for destination-constrained keys.
+  it signs only that session's login request, as `ssh-agent` does for destination-constrained keys. After a binding that fails, that
+  connection lists no keys and signs nothing more: a hop would be missing from the path a [filter](#decide-what-a-forwarded-agent-may-do)
+  sees.
 - Adding, removing and locking keys are refused (`AddKeyAsync` and the others throw `SshException` with `AgentFailed`).
 
 `IsInProcess` tells such an agent from one reached through a socket or pipe, and its `Path` is `(in-process)`.
@@ -196,7 +198,8 @@ With `ask`, `ssh` shows a dialog through `SSH_ASKPASS`; your application shows i
   after the connection is made: your `CancellationToken` bounds it, not `ConnectTimeout`. What it throws closes the new connection
   and is thrown from `ConnectAsync`.
 - **Only identity-file keys.** Keys you pass in `SshConfigConnectOptions.PrivateKeys`, and keys the agent already holds, are never
-  added, and an agent that is not running is logged and skipped. A `ProxyJump` hop applies its own `AddKeysToAgent`.
+  added, and an agent that is not running, or does not list its keys, is logged and skipped. So a key added with
+  constraints (`ssh-add -c`, `-t` or `-h`) keeps them. A `ProxyJump` hop applies its own `AddKeysToAgent`.
 
 ## Generate a key
 

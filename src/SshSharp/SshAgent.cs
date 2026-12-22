@@ -241,6 +241,26 @@ public sealed class SshAgent
     }
 
     /// <summary>
+    /// Whether the agent holds exactly this key (a certificate and its plain key are two). Asked over a connection not bound to a session,
+    /// to which an agent also lists the keys limited to destinations.
+    /// </summary>
+    /// <exception cref="SshException">The agent is not running, refused to list its keys, or sent a malformed reply (<see cref="SshFailureReason.AgentFailed"/>).</exception>
+    internal async Task<bool> HoldsAsync(SshPrivateKey key, CancellationToken cancellationToken)
+    {
+        var reply = await RequestAsync(new byte[] { RequestIdentities }, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var identities = RelayedAgent.ReadIdentities(reply)
+                ?? throw new SshException(SshFailureReason.AgentFailed, "The agent refused to list its keys.");
+            return identities.Any(i => i.Blob.AsSpan().SequenceEqual(key.PublicKey.Span));
+        }
+        catch (SshProtocolException ex)
+        {
+            throw new SshException(SshFailureReason.AgentFailed, "The agent's key list is malformed.", ex);
+        }
+    }
+
+    /// <summary>
     /// The protocol extensions the agent supports (RFC 9987's <c>query</c> extension), for example <c>session-bind@openssh.com</c>. An
     /// agent that does not implement <c>query</c> yields an empty list.
     /// </summary>
