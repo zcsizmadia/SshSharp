@@ -534,7 +534,7 @@ public sealed class SshCertificate
             return namePrincipal ? $"it is not issued for {principal}" : "it is not issued for the name connected to (the host name, or HostKeyAlias)";
         }
 
-        return CriticalOptions.Count > 0 ? $"it has critical options this check cannot enforce ({string.Join(", ", CriticalOptions.Keys)})" : null;
+        return CriticalOptions.Count > 0 ? $"it has critical options this check cannot enforce ({ServerText.Clean(string.Join(", ", CriticalOptions.Keys))})" : null;
     }
 
     private static DateTimeOffset ToTime(ulong seconds) =>
@@ -578,8 +578,8 @@ public sealed class SshCertificate
                 if (order <= 0)
                 {
                     throw new SshProtocolException(order == 0
-                        ? $"The certificate option '{name}' appears twice."
-                        : $"The certificate option '{name}' is out of order: options and extensions must be sorted by name.");
+                        ? $"The certificate option '{ServerText.Clean(name, 64)}' appears twice."
+                        : $"The certificate option '{ServerText.Clean(name, 64)}' is out of order: options and extensions must be sorted by name.");
                 }
             }
 

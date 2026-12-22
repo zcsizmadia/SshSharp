@@ -231,6 +231,41 @@ public sealed class SshCertificateVerifyTests
     }
 
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task OptionNamesInMessages_AreCleaned(bool twice)
+    {
+        // Whoever sends the certificate chooses them, and it is read before its authority is checked.
+        using var ca = SshPrivateKey.Generate(SshKeyType.Ed25519);
+        using var subject = SshPrivateKey.Generate(SshKeyType.Ed25519);
+        var name = "a\r\nforged line\u001b[31m\u202e" + new string('x', 5000);
+        var blob = TestKeys.Certificate(ca, subject.PublicKey.ToArray(), SshCertificateType.User, ["deploy"], extensions: [twice ? name : "b", name]);
+        foreach (var message in new[]
+        {
+            Assert.Throws<SshProtocolException>(() => SshCertificate.FromBlob(blob)).Message,
+            Assert.Throws<FormatException>(() => SshCertificate.Parse(TestKeys.CertificateLine(blob))).Message,
+        })
+        {
+            await Assert.That(message).Contains("'a forged line[31mxxx");
+            await Assert.That(message.Any(c => char.IsControl(c) || c == '\u202e')).IsFalse();
+            await Assert.That(message.Length).IsLessThan(300);
+        }
+    }
+
+    [Test]
+    public async Task CriticalOptionNamesInTheReason_AreCleaned()
+    {
+        using var ca = SshPrivateKey.Generate(SshKeyType.Ed25519);
+        using var subject = SshPrivateKey.Generate(SshKeyType.Ed25519);
+        var blob = TestKeys.Certificate(ca, subject.PublicKey.ToArray(), SshCertificateType.User, ["deploy"],
+            criticalOptions: [("a\r\nforged\u001b[31m", "x"), ("b\u202e" + new string('x', 5000), "y")]);
+        await Assert.That(SshCertificate.FromBlob(blob).IsValidFor(ca.GetPublicKey(), SshCertificateType.User, "deploy", DateTimeOffset.UtcNow, out var reason)).IsFalse();
+        await Assert.That(reason).Contains("(a forged[31m, bxxx");
+        await Assert.That(reason!.Any(c => char.IsControl(c) || c == '\u202e')).IsFalse();
+        await Assert.That(reason!.Length).IsLessThan(300);
+    }
+
+    [Test]
     public async Task AtMost256Principals_AreRead()
     {
         // OpenSSH's SSHKEY_CERT_MAX_PRINCIPALS (draft-ietf-sshm-cert): 256 is the last count accepted.
