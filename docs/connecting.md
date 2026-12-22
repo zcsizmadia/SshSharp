@@ -387,7 +387,8 @@ refuses the request, and the call throws an `SshException`.
 `SshConfigConnectOptions.StartForwardings = true` (off by default: they open listening ports). They are disposed with the
 client, and `client.LocalForwardings`, `RemoteForwardings` and `DynamicForwardings` list them. `RemoteForward` with just a
 port (`RemoteForward 1080`) is remote dynamic forwarding, with every destination allowed, as in ssh, unless `PermitRemoteOpen` lists
-the ones allowed (`host:port` entries, `*` for any host or port, or `none`; names are compared as given, without lookups). `RemoteForward` with a
+the ones allowed (`host:port` entries, `*` for any host or port, or `none`; names are compared as given, without lookups). A line whose target is mistyped (`RemoteForward 2222 db:0`) is skipped, or fails the connection with
+`ExitOnForwardFailure`; it never becomes a proxy. `RemoteForward` with a
 socket path (`RemoteForward /run/app.sock 127.0.0.1:3000` or `RemoteForward /remote.sock /local.sock`) is remote Unix-socket
 forwarding, listed in `client.RemoteSocketForwardings`; as in ssh, a target with a `/` in it is a socket path. `LocalForward` takes
 socket paths on either side: `LocalForward /tmp/docker.sock /var/run/docker.sock`, `LocalForward 15432 /run/postgresql/.s.PGSQL.5432`

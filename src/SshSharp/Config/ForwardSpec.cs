@@ -66,6 +66,13 @@ internal static class ForwardSpec
         return TryPort(port, allowZero: true) is { } number ? new ForwardListen(bind, number) : null;
     }
 
+    /// <summary>
+    /// <c>[bind_address:]port</c> alone in <c>RemoteForward</c>, or null when it is not one. An IPv6 address must be in brackets, as in ssh:
+    /// anything else with a second ':' is <c>port:host:hostport</c> as <c>ssh -R</c> takes it, not a bind address.
+    /// </summary>
+    public static ForwardListen? ParseRemoteDynamic(string text) =>
+        ParseListen(text) is { } listen && (listen.Bind?.Contains(':') != true || text.TrimStart().StartsWith('[')) ? listen : null;
+
     /// <summary><c>host:hostport</c> (an IPv6 host in brackets), or null when it is not one (a socket path, a bad port).</summary>
     public static ForwardTarget? ParseTarget(string text)
     {

@@ -264,7 +264,8 @@ threat can usually read the data where the application uses it anyway. With comp
   As with `ssh`, every destination is allowed unless the application passes `allowDestination`. The filter sees canonical
   forms: an IP literal in any spelling (`127.1`, `::ffff:127.0.0.1`) as its canonical address, and a host name both as
   given and as each address it resolves to here, and the connection goes only to an address that passed. A forwarding started
-  from `ssh_config` (`RemoteForward port`) is filtered by `PermitRemoteOpen` instead, with `ssh`'s rules: an IP literal is still
+  from `ssh_config` (`RemoteForward port`, only when `[bind:]port` is all there is: a line with a mistyped target is refused, not
+  read as one) is filtered by `PermitRemoteOpen` instead, with `ssh`'s rules: an IP literal is still
   compared in canonical form, but a host name is compared only as given and then resolved and connected to here, so an entry
   that names a host trusts this machine's resolver for it. Unset, `PermitRemoteOpen` allows everything, as in `ssh`; an entry
   that does not parse allows nothing.
