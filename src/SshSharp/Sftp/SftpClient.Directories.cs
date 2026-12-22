@@ -32,7 +32,7 @@ public sealed partial class SftpClient
         options ??= new SftpTransferOptions();
         var root = Path.GetFullPath(localDirectory);
         Directory.CreateDirectory(root);
-        var summary = new SummaryCounter();
+        var summary = new SummaryCounter(new ListingBudget(MaxListingBytes));
         if (ConcurrentFiles(options) is var files && files > 1)
         {
             await DownloadTreeConcurrentlyAsync(remoteDirectory, root, files, options, summary, cancellationToken).ConfigureAwait(false);
@@ -68,7 +68,7 @@ public sealed partial class SftpClient
             throw new DirectoryNotFoundException($"'{localDirectory}' does not exist.");
         }
 
-        var summary = new SummaryCounter();
+        var summary = new SummaryCounter(new ListingBudget(MaxListingBytes));
         if (ConcurrentFiles(options) is var files && files > 1)
         {
             await UploadTreeConcurrentlyAsync(root, remoteDirectory, files, options, summary, cancellationToken).ConfigureAwait(false);
@@ -152,6 +152,7 @@ public sealed partial class SftpClient
             }
         }
 
+        summary.Listings.Release(entries);
         return true;
     }
 
@@ -194,7 +195,7 @@ public sealed partial class SftpClient
             if (entry is FileInfo file && options.SkipUnchanged && !created)
             {
                 // What is in the remote directory, listed once (when the first file needs it) rather than looked up file by file.
-                remoteFiles ??= await RemoteFilesAsync(remoteDirectory, cancellationToken).ConfigureAwait(false);
+                remoteFiles ??= await RemoteFilesAsync(remoteDirectory, entries.Select(e => e.Name), cancellationToken).ConfigureAwait(false);
                 if (RemoteFileUnchanged(file, remoteFiles, options.TimeTolerance))
                 {
                     summary.Count(EntryAction.Unchanged);
@@ -330,6 +331,7 @@ public sealed partial class SftpClient
                 }
             }
 
+            summary.Listings.Release(entries);
             return true;
         }
     }
@@ -374,6 +376,7 @@ public sealed partial class SftpClient
             {
                 var claimed = new LocalPathClaims();
                 var remoteFiles = new Dictionary<int, Dictionary<string, SftpFileAttributes>>();
+                var localNames = options.SkipUnchanged ? files.ToLookup(f => f.Directory, f => f.Local.Name) : null;
                 foreach (var (local, remote, directory) in files)
                 {
                     await made[directory].ConfigureAwait(false);
@@ -383,7 +386,7 @@ public sealed partial class SftpClient
                         if (!remoteFiles.TryGetValue(directory, out var there))
                         {
                             var remoteDirectory = directories[directory].Remote;
-                            await HoldingSlotAsync(slots, async () => there = await RemoteFilesAsync(remoteDirectory, token).ConfigureAwait(false), token)
+                            await HoldingSlotAsync(slots, async () => there = await RemoteFilesAsync(remoteDirectory, localNames![directory], token).ConfigureAwait(false), token)
                                 .ConfigureAwait(false);
                             remoteFiles[directory] = there!;
                         }
@@ -699,13 +702,14 @@ public sealed partial class SftpClient
         var entries = new List<SftpFileInfo>();
         try
         {
-            await foreach (var entry in ListDirectoryAsync(remoteDirectory, cancellationToken).ConfigureAwait(false))
+            await foreach (var entry in ListDirectoryAsync(remoteDirectory, summary.Listings, cancellationToken).ConfigureAwait(false))
             {
                 entries.Add(entry);
             }
         }
         catch (SftpException ex) when (depth > 0 && options.SkipUnreadableDirectories && IsUnreadable(ex))
         {
+            summary.Listings.Release(entries); // refused part-way
             summary.Unreadable(relative);
             return null;
         }
@@ -792,13 +796,20 @@ public sealed partial class SftpClient
         && remote.FileType is SftpFileType.RegularFile or SftpFileType.Unknown
         && IsUnchanged(local.Length, local.LastWriteTimeUtc, remote.Size, remote.LastWriteTime, tolerance);
 
-    /// <summary>The entries of a remote directory by name, for <see cref="SftpTransferOptions.SkipUnchanged"/>.</summary>
-    private async Task<Dictionary<string, SftpFileAttributes>> RemoteFilesAsync(string directory, CancellationToken cancellationToken)
+    /// <summary>
+    /// The entries of a remote directory by name, for <see cref="SftpTransferOptions.SkipUnchanged"/>: only those named in
+    /// <paramref name="localNames"/>, so what an upload holds is bounded by what is here, not by what the server lists.
+    /// </summary>
+    private async Task<Dictionary<string, SftpFileAttributes>> RemoteFilesAsync(string directory, IEnumerable<string> localNames, CancellationToken cancellationToken)
     {
+        var wanted = new HashSet<string>(localNames, StringComparer.Ordinal);
         var entries = new Dictionary<string, SftpFileAttributes>(StringComparer.Ordinal);
         await foreach (var entry in ListDirectoryAsync(directory, cancellationToken).ConfigureAwait(false))
         {
-            entries[entry.Name] = entry.Attributes;
+            if (wanted.Contains(entry.Name))
+            {
+                entries[entry.Name] = entry.Attributes;
+            }
         }
 
         return entries;
@@ -864,8 +875,11 @@ public sealed partial class SftpClient
     }
 
     /// <summary>What a directory transfer did so far; safe to update from the files of a concurrent transfer.</summary>
-    private sealed class SummaryCounter
+    private sealed class SummaryCounter(ListingBudget listings)
     {
+        /// <summary>What the remote listings a download holds may take together.</summary>
+        public ListingBudget Listings { get; } = listings;
+
         private int _files;
         private int _directories;
         private long _bytes;

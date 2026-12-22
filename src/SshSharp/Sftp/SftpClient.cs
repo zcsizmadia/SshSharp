@@ -20,6 +20,16 @@ public sealed partial class SftpClient : IAsyncDisposable
     /// <summary>The most entries one directory listing returns before the server is taken to be looping.</summary>
     internal const long MaxListingEntries = 1_000_000;
 
+    /// <summary>
+    /// The most memory the names and paths of listings may take: of one listing, and of all those a directory transfer, a recursive
+    /// listing or a recursive delete holds at once. A server chooses the names, and a long directory name is repeated in the path of
+    /// every entry, so the number of entries alone does not bound it. Settable for the tests.
+    /// </summary>
+    internal long MaxListingBytes { get; set; } = 1024L * 1024 * 1024;
+
+    /// <summary>The longest name a listing returns, in characters. File systems allow about 255 bytes, some object stores 1024.</summary>
+    internal const int MaxNameLength = 4096;
+
     /// <summary>The most empty NAME replies in a row a listing accepts before the server is taken to be looping.</summary>
     internal const int MaxEmptyBatches = 1_000;
 
@@ -313,7 +323,7 @@ public sealed partial class SftpClient : IAsyncDisposable
 
     /// <summary>
     /// Lists a directory, without <c>.</c> and <c>..</c>. Entries arrive in batches as the server sends them, in the server's order;
-    /// names that cannot be file names in one directory (empty, or with a <c>/</c>) are left out. Up to 8 batches are asked for at once
+    /// names that cannot be file names in one directory (empty, with a <c>/</c>, or over 4,096 characters) are left out. Up to 8 batches are asked for at once
     /// (see the remarks). To list only names that match a pattern, or a whole tree, use
     /// <see cref="ListDirectoryAsync(string, SftpListOptions, CancellationToken)"/>.
     /// </summary>
@@ -321,8 +331,9 @@ public sealed partial class SftpClient : IAsyncDisposable
     /// <para>
     /// Names are UTF-8 in SFTP version 3 as OpenSSH uses it; a name that is not valid UTF-8 (a legacy encoding on the server) is listed with
     /// U+FFFD in place of the bytes it cannot decode, so <see cref="SftpFileInfo.FullPath"/> cannot open it. A listing stops with an error
-    /// (<see cref="SshFailureReason.ProtocolError"/>) after 1,000,000 entries or 1,000 empty batches in a row, so a hostile server cannot make it
-    /// run forever.
+    /// (<see cref="SshFailureReason.ProtocolError"/>) after 1,000,000 entries, 1,000 empty batches in a row, or 1 GiB of names and paths, so a
+    /// hostile server cannot make it run forever or fill the memory. Directory transfers, recursive listings and recursive deletes share
+    /// that 1 GiB among all the listings they hold at once.
     /// </para>
     /// <para>
     /// The batches are pipelined: two READDIR requests go out at once, and twice as many after each batch, up to 8, so a large directory
@@ -331,7 +342,14 @@ public sealed partial class SftpClient : IAsyncDisposable
     /// of its request, however the replies arrive, so the entries come in the same order as one request at a time would give them. Requests still in flight at the end of the listing are answered and dropped before the handle is closed.
     /// </para>
     /// </remarks>
-    public async IAsyncEnumerable<SftpFileInfo> ListDirectoryAsync(string path, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public IAsyncEnumerable<SftpFileInfo> ListDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
+        ListDirectoryAsync(path, new ListingBudget(MaxListingBytes), cancellationToken);
+
+    /// <summary>
+    /// <see cref="ListDirectoryAsync(string, CancellationToken)"/>, its entries counted in <paramref name="budget"/>. A caller that goes on
+    /// to other listings with the same budget releases them when it no longer holds them.
+    /// </summary>
+    private async IAsyncEnumerable<SftpFileInfo> ListDirectoryAsync(string path, ListingBudget budget, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         CheckPath(path);
         var opened = await _channel.RequestAsync(SftpProtocol.OpenDir, w => w.WriteString(path), cancellationToken, CloseOrphanedHandle).ConfigureAwait(false);
@@ -375,12 +393,14 @@ public sealed partial class SftpClient : IAsyncDisposable
 
                 foreach (var (name, longName, attributes) in names)
                 {
-                    if (name is "." or ".." || name.Length == 0 || name.Contains('/') || name.Contains('\0'))
+                    if (name is "." or ".." || name.Length is 0 or > MaxNameLength || name.Contains('/') || name.Contains('\0'))
                     {
                         continue;
                     }
 
-                    yield return new SftpFileInfo(name, prefix + name, longName, attributes);
+                    var entry = new SftpFileInfo(name, prefix + name, longName, attributes);
+                    budget.Add(entry, path);
+                    yield return entry;
                 }
             }
         }

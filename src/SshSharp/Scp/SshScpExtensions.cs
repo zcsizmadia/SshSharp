@@ -225,12 +225,16 @@ public static class SshScpExtensions
         }
     }
 
+    /// <summary>The most errors of a download's source reported in the exception; the rest are only counted.</summary>
+    private const int MaxErrors = 20;
+
     /// <summary>The source side's messages, until it ends: files, directories, times, and errors for files it could not send.</summary>
     private static async Task ReceiveAsync(ScpChannel scp, Sink sink, SshScpOptions options, CancellationToken cancellationToken)
     {
         await scp.SendAckAsync(cancellationToken).ConfigureAwait(false); // ready
         (DateTime Modified, DateTime Accessed)? times = null;
-        var errors = new List<string>();
+        var errors = new List<string>(); // the first MaxErrors of them: a source can report any number
+        var moreErrors = 0L;
         var depth = 0;
         while (true)
         {
@@ -244,7 +248,16 @@ public static class SshScpExtensions
             {
                 case 1 or 2:
                     // A file the source could not send (1), or a fatal error (2); it carries on after 1, so the rest still arrives.
-                    errors.Add(ServerText.Clean(await scp.ReadLineAsync(cancellationToken).ConfigureAwait(false)));
+                    var message = ServerText.Clean(await scp.ReadLineAsync(cancellationToken).ConfigureAwait(false));
+                    if (errors.Count < MaxErrors || type == 2)
+                    {
+                        errors.Add(message);
+                    }
+                    else
+                    {
+                        moreErrors++;
+                    }
+
                     if (type == 2)
                     {
                         throw new SshException(SshFailureReason.TransferFailed, string.Join(" ", errors));
@@ -310,6 +323,11 @@ public static class SshScpExtensions
                 default:
                     throw await scp.FailureAsync($"The remote scp sent an unexpected message (byte {type}).").ConfigureAwait(false);
             }
+        }
+
+        if (moreErrors > 0)
+        {
+            errors.Add($"(and {moreErrors} more errors)");
         }
 
         if (errors.Count > 0)

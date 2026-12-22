@@ -89,7 +89,8 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   (`ConfigureSocket` is called for each). Only the first to connect carries SSH; the others are closed before anything is sent.
 - **Resource exhaustion:** packets are limited to 256 KiB, channel data to the advertised window (`ChannelWindowSize`, 2 MiB by
   default and at most 1 GiB, which is also the most unread data one channel can buffer) and maximum packet size,
-  command output to `MaxCommandOutputBytes`, and banners, identification lines and `EXT_INFO` entries are bounded.
+  command output to `MaxCommandOutputBytes`, and banners and identification lines are bounded. At most two `EXT_INFO` messages
+  of 1,024 entries are accepted, and channel data messages without data, which use no window, are dropped.
   A peer that overruns the window is a protocol error. With compression on, a packet must also inflate to less than 256 KiB
   ([Compression](#compression)).
 - **Log volume:** a few log entries are triggered by the server's side, as often as it likes: a message number the client does
@@ -407,6 +408,9 @@ connection, but not read or change it: each host's key is verified end to end, b
 
 - Every reply is parsed as hostile (and fuzzed): lengths, counts and request ids are checked, a packet is at most 1 MiB, a
   directory listing is bounded, and names that are not valid UTF-8 are decoded with replacement characters instead of failing.
+- A listing ends with an error after 1,000,000 entries or 1 GiB of names and paths, and leaves out names over 4,096 characters.
+  A directory transfer, a recursive listing and a recursive delete share that 1 GiB among the listings they hold at once, since
+  a server could otherwise nest large directories. An upload with `SkipUnchanged` keeps only the listed names that exist locally.
 - Recursive downloads apply the same name checks as SCP (no `.`, `..`, separators, NUL, or Windows device names; `:` and `\`
   only matter on Windows) and keep every path inside the target directory. Uploads skip special files (FIFOs, sockets,
   devices).

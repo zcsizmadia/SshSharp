@@ -572,6 +572,13 @@ internal sealed class SshChannel
     internal void OnData(DecodedPacket packet, int offset, int length, bool isExtended)
     {
         Touch();
+        if (length == 0)
+        {
+            // Nothing to read, and nothing taken from the window: queued, any number of these could pile up on a channel nobody reads.
+            packet.Dispose();
+            return;
+        }
+
         try
         {
             Reserve(length);

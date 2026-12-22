@@ -247,6 +247,145 @@ public sealed class SftpRobustnessTests : IDisposable
         await Assert.That(rig.Files.OpenHandles).IsEqualTo(0); // closed on the way out
     }
 
+    /// <summary>Ten files with names of 100 characters: about 9.5 KB in a listing, as the budget counts it.</summary>
+    private static void AddLongNames(FakeSftpServer files, string directory, int count = 10)
+    {
+        files.AddDirectory(directory);
+        for (var i = 0; i < count; i++)
+        {
+            files.AddFile($"{directory}/{i:D3}{new string('n', 97)}", [1]);
+        }
+    }
+
+    private const long SmallListingLimit = 33_000; // three such listings, not four
+
+    [Test]
+    public async Task AListingWithTooMuchText_IsStopped()
+    {
+        await using var rig = await Rig.StartAsync(f =>
+        {
+            AddLongNames(f, Home + "/small");
+            AddLongNames(f, Home + "/large", 60);
+        });
+        rig.Sftp.MaxListingBytes = SmallListingLimit;
+
+        var names = 0;
+        await foreach (var _ in rig.Sftp.ListDirectoryAsync("small", Timeout()))
+        {
+            names++;
+        }
+
+        await Assert.That(names).IsEqualTo(10);
+        var ex = await Assert.That(async () =>
+        {
+            await foreach (var _ in rig.Sftp.ListDirectoryAsync("large", Timeout()))
+            {
+            }
+        }).Throws<SshException>();
+        await Assert.That(ex!.Reason).IsEqualTo(SshFailureReason.ProtocolError);
+        await Assert.That(rig.Files.OpenHandles).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task AListingsExtendedAttributes_CountToo_AndAreGivenBack()
+    {
+        // The server chooses these as well, any number per entry.
+        var entry = new SftpFileInfo("f", "/f", "f", new SftpFileAttributes
+        {
+            Extended = new Dictionary<string, byte[]> { ["a@example.com"] = new byte[5_000], ["b@example.com"] = new byte[5_000] },
+        });
+        var budget = new ListingBudget(20_000);
+        budget.Add(entry, "/");
+        await Assert.That(() => budget.Add(entry, "/")).Throws<SshException>();
+
+        budget.Release([entry, entry]);
+        budget.Add(entry, "/");
+    }
+
+    [Test]
+    public async Task ANameLongerThanAnyFileSystemAllows_IsLeftOut()
+    {
+        // As a directory, its name would be repeated in the path of everything listed in it.
+        var longest = new string('a', SftpClient.MaxNameLength);
+        await using var rig = await Rig.StartAsync(f =>
+        {
+            f.AddFile($"{Home}/d/{longest}", [1]);
+            f.AddFile($"{Home}/d/{longest}a", [1]);
+            f.AddFile(Home + "/d/plain", [1]);
+            f.AddDirectory(Home + "/d");
+        });
+        var names = new List<string>();
+        await foreach (var entry in rig.Sftp.ListDirectoryAsync("d", Timeout()))
+        {
+            names.Add(entry.Name);
+        }
+
+        await Assert.That(names).IsEquivalentTo(new[] { longest, "plain" });
+    }
+
+    private async Task WalkAsync(Rig rig, string how, string directory)
+    {
+        switch (how)
+        {
+            case "download":
+                await rig.Sftp.DownloadDirectoryAsync(directory, Path.Combine(_dir, "one"), cancellationToken: Timeout());
+                break;
+            case "download several":
+                await rig.Sftp.DownloadDirectoryAsync(directory, Path.Combine(_dir, "many"), new SftpTransferOptions { MaxConcurrentFiles = 4 }, Timeout());
+                break;
+            case "list":
+                await foreach (var _ in rig.Sftp.ListDirectoryAsync(directory, new SftpListOptions { Recursive = true, MaxConcurrentDirectories = 1 }, Timeout()))
+                {
+                }
+
+                break;
+            default:
+                await rig.Sftp.DeleteDirectoryAsync(directory, recursive: true, Timeout());
+                break;
+        }
+    }
+
+    [Test]
+    [Arguments("download")]
+    [Arguments("download several")]
+    [Arguments("list")]
+    [Arguments("delete")]
+    public async Task ListingsHeldAtOnce_ShareOneLimit(string how)
+    {
+        // Each listing is small, but a walk holds those of all the directories it is inside.
+        await using var rig = await Rig.StartAsync(f =>
+        {
+            var path = Home + "/d";
+            for (var level = 0; level < 6; level++)
+            {
+                AddLongNames(f, path);
+                path += "/d";
+            }
+        });
+        rig.Sftp.MaxListingBytes = SmallListingLimit;
+        var ex = await Assert.That(async () => await WalkAsync(rig, how, "d")).Throws<SshException>();
+        await Assert.That(ex!.Reason).IsEqualTo(SshFailureReason.ProtocolError);
+    }
+
+    [Test]
+    [Arguments("download")]
+    [Arguments("download several")]
+    [Arguments("list")]
+    public async Task ListingsAlreadyDoneWith_DoNotCount(string how)
+    {
+        // Twelve directories side by side: far over the limit together, but only one is held at a time.
+        await using var rig = await Rig.StartAsync(f =>
+        {
+            f.AddDirectory(Home + "/wide");
+            for (var i = 0; i < 12; i++)
+            {
+                AddLongNames(f, $"{Home}/wide/{i}");
+            }
+        });
+        rig.Sftp.MaxListingBytes = SmallListingLimit;
+        await WalkAsync(rig, how, "wide");
+    }
+
     [Test]
     public async Task AnOkWhereAHandleWasExpected_IsAProtocolError_AndAppendIsWriteOnly()
     {

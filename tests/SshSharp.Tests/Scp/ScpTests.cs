@@ -435,6 +435,22 @@ public sealed class ScpTests : IDisposable
     }
 
     [Test]
+    public async Task AFloodOfErrors_IsReportedInPart()
+    {
+        // The source may report any number of files it could not send; only the first ones are kept.
+        await using var server = new FakeSessionServer
+        {
+            OnExec = Source([.. Enumerable.Range(1, 500).Select(i => Text($"\x01scp: /srv/{i}: Permission denied\n"))]),
+        };
+        await using var client = await ConnectAsync(server);
+        var error = await Assert.ThrowsAsync<SshException>(() => client.DownloadDirectoryAsync("/srv", Path.Combine(_dir, "new"), cancellationToken: Timeout()));
+        await Assert.That(error!.Reason).IsEqualTo(SshFailureReason.TransferFailed);
+        await Assert.That(error.Message).Contains("/srv/20:");
+        await Assert.That(error.Message).DoesNotContain("/srv/21:");
+        await Assert.That(error.Message).Contains("480 more");
+    }
+
+    [Test]
     public async Task MissingFilesAndMalformedMessages_AreTransferErrors()
     {
         // What OpenSSH's scp sends for a missing file, then exits 1.

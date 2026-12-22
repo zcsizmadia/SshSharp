@@ -380,6 +380,9 @@ internal sealed class FakeSessionServer : IAsyncDisposable
     /// <summary>Extensions to send in a second EXT_INFO during authentication, to a client that announced ext-info-in-auth@openssh.com.</summary>
     public IReadOnlyDictionary<string, string>? ExtInfoDuringAuth { get; init; }
 
+    /// <summary>How many times <see cref="ExtInfoDuringAuth"/> is sent, one after the other (a server may send it once).</summary>
+    public int ExtInfoDuringAuthCount { get; init; } = 1;
+
     private bool _lateExtInfoSent;
 
     /// <summary>Whether transport pings (ping@openssh.com) are answered; how many arrived.</summary>
@@ -511,16 +514,19 @@ internal sealed class FakeSessionServer : IAsyncDisposable
         {
             // PROTOCOL 1.10: after the client's first USERAUTH_REQUEST, a second EXT_INFO (per-user server-sig-algs, for example).
             _lateExtInfoSent = true;
-            await _server.SendAsync(Build(w =>
+            for (var i = 0; i < ExtInfoDuringAuthCount; i++)
             {
-                w.WriteByte(SshMessage.ExtInfo);
-                w.WriteUInt32((uint)lateExtensions.Count);
-                foreach (var (name, value) in lateExtensions)
+                await _server.SendAsync(Build(w =>
                 {
-                    w.WriteString(name);
-                    w.WriteString(value);
-                }
-            }));
+                    w.WriteByte(SshMessage.ExtInfo);
+                    w.WriteUInt32((uint)lateExtensions.Count);
+                    foreach (var (name, value) in lateExtensions)
+                    {
+                        w.WriteString(name);
+                        w.WriteString(value);
+                    }
+                }));
+            }
         }
 
         if (payload[0] == SshMessage.Ping)
