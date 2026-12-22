@@ -994,6 +994,7 @@ public sealed partial class SftpClient : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(localPath);
         options ??= new SftpTransferOptions();
+        LocalFileType.ThrowUnlessRegularFile(localPath);
 
         // Set through the open handle (fsetstat), before it is closed, as sftp does: a path setstat after the close follows whatever is
         // at the path by then, and another user who can write to the directory could have put a symbolic link there, so the mode and
