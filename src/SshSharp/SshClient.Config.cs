@@ -155,7 +155,11 @@ public sealed partial class SshClient
                 ChangePassword = destination && !hostConfig.BatchMode ? options.ChangePassword : null,
                 AuthenticationBanner = options.AuthenticationBanner,
                 PreferredAuthentications = AuthenticationOrder(hostConfig),
-                ForwardAgent = hostConfig.ForwardAgent ? agent : null,
+                // The agent ForwardAgent names, if it names one: never the one used to log in instead, which may hold more keys.
+                // UseAgent = false still means that no agent is used, so none is forwarded.
+                ForwardAgent = !hostConfig.ForwardAgent || !options.UseAgent ? null
+                    : hostConfig.ForwardAgentPath is { } forwarded ? new SshAgent(forwarded)
+                    : agent,
                 ForwardAgentFilter = options.ForwardAgentFilter,
                 Gssapi = hostConfig.GssapiAuthentication
                     ? new SshGssapiOptions

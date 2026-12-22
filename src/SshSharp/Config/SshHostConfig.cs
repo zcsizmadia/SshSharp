@@ -211,8 +211,14 @@ public sealed class SshHostConfig
     /// </summary>
     public int? IPQoSBulk { get; init; }
 
-    /// <summary>Whether agent forwarding is requested.</summary>
+    /// <summary>
+    /// Whether agent forwarding is requested: <c>ForwardAgent yes</c>, or the socket of the agent to forward, given as a path or as a
+    /// variable that holds it (<c>$NAME</c>). False when that variable is not set.
+    /// </summary>
     public bool ForwardAgent { get; init; }
+
+    /// <summary>The socket or pipe of the agent <c>ForwardAgent</c> names, expanded; null to forward the one used to log in.</summary>
+    internal string? ForwardAgentPath { get; init; }
 
     /// <summary>Whether Kerberos authentication (<c>gssapi-with-mic</c>) is tried (<c>GSSAPIAuthentication</c>, off by default as in ssh).</summary>
     public bool GssapiAuthentication { get; init; }

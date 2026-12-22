@@ -259,7 +259,7 @@ Which agent setting to use:
 | Authenticate with an agent's keys, connecting with `SshClientOptions` | `PrivateKeys = await agent.GetKeysAsync()` |
 | Authenticate with an agent's keys, connecting by alias | nothing (the default agent), `SshConfigConnectOptions.Agent` for another one, or `UseAgent = false` for none |
 | Forward an agent to the server, connecting with `SshClientOptions` | `SshClientOptions.ForwardAgent = agent` |
-| Forward an agent, connecting by alias | `ForwardAgent yes` in `ssh_config` (read as `SshHostConfig.ForwardAgent`); the agent forwarded is the one used for authentication |
+| Forward an agent, connecting by alias | `ForwardAgent yes` in `ssh_config` (read as `SshHostConfig.ForwardAgent`); the agent forwarded is the one used for authentication. `ForwardAgent /path/to/socket` or `ForwardAgent $VARIABLE` forwards that agent instead |
 | Serve keys you hold (files, KMS or HSM signers) as an agent, to forward them | `SshAgent.FromKeys(...)`, then as any agent (`SshConfigConnectOptions.Agent` when connecting by alias) |
 | Decide what the server may do with a forwarded agent | `SshClientOptions.ForwardAgentFilter` (or `SshConfigConnectOptions.ForwardAgentFilter`) |
 
@@ -282,7 +282,9 @@ Each session asks the server for it, and the agent connections the server opens 
 announces RFC 9987's `agent-forward` (OpenSSH 10.3+) is asked with the standard `agent-req`; others with OpenSSH's
 `auth-agent-req@openssh.com`. Forward only to
 servers you trust: while you are connected, anyone with enough rights on the server can make your agent sign (they cannot read
-the keys). Connecting by `ssh_config` alias follows `ForwardAgent yes`. The agent is not forwarded to a server whose host key has
+the keys). Connecting by `ssh_config` alias follows `ForwardAgent yes`, and `ForwardAgent` with the socket of
+another agent, such as one that holds only the keys the server may use: that agent alone is forwarded, and none when the
+variable that names it is not set. The agent is not forwarded to a server whose host key has
 changed and was accepted only because `StrictHostKeyChecking` is `no`.
 
 **An agent in your process.** `SshAgent.FromKeys(keys)` serves keys this process holds over the agent protocol: key files,

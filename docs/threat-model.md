@@ -279,7 +279,8 @@ threat can usually read the data where the application uses it anyway. With comp
   `Timeout.InfiniteTimeSpan`, a handler that ignores its token holds disposal up for as long as it runs. A connection that the client
   takes only after disposal has gathered the ones it waits for is closed without reaching the handler: none escapes the bound.
 - **Agent forwarding** relays the agent protocol unchanged, as `ssh -A` does: while the connection is up, the server can ask the
-  agent to sign with any of its keys. Forward the agent only to servers you trust, and narrow what it can do: with
+  agent to sign with any of its keys. A `ForwardAgent` in `ssh_config` that names an agent (a path or a variable) forwards that
+  one, never the agent used to log in in its place. Forward the agent only to servers you trust, and narrow what it can do: with
   `ForwardAgentFilter`, destination constraints (`ssh-add -h`), or the agent's own confirmation (`ssh-add -c`) for sensitive keys.
   Each agent channel the server opens makes a connection to the local agent (or is served by the in-process one), so agent
   channels count against `SshClientOptions.MaxForwardedConnections` with the forwarded connections; above it, the server's channel

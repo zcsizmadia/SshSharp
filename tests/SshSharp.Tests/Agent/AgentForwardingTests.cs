@@ -59,6 +59,74 @@ public sealed class AgentForwardingTests : IDisposable
         }
     }
 
+    /// <summary>What <c>ForwardAgent</c> says, as it is written in the configuration.</summary>
+    public enum Named
+    {
+        Yes,
+        Path,
+        Variable,
+        BracedVariable,
+        UnsetVariable,
+        EmptyVariable,
+        No,
+    }
+
+    [Test]
+    [Arguments(Named.Yes, 2)]
+    [Arguments(Named.Path, 1)]
+    [Arguments(Named.Variable, 1)]
+    [Arguments(Named.BracedVariable, 1)]
+    [Arguments(Named.UnsetVariable, null)]
+    [Arguments(Named.EmptyVariable, null)]
+    [Arguments(Named.No, null)]
+    public async Task ForwardAgent_ForwardsTheAgentItNames_NotTheOneUsedToLogIn(Named named, int? keysSeen)
+    {
+        using var key = SshPrivateKey.Parse(TestKeys.OpenSshEd25519(out var blob));
+        using var other = SshPrivateKey.Generate(SshKeyType.Ed25519);
+        await using var main = new FakeAgent();
+        main.Keys.Add((key, "main"));
+        main.Keys.Add((other, "other"));
+        await using var limited = new FakeAgent();
+        limited.Keys.Add((other, "limited"));
+        var value = named switch
+        {
+            Named.Yes => "yes",
+            Named.Path => $"\"{limited.Path}\"",
+            Named.Variable => "$LIMITED",
+            Named.BracedVariable => "${LIMITED}",
+            Named.UnsetVariable => "$UNSET",
+            Named.EmptyVariable => "$EMPTY",
+            _ => "no",
+        };
+        await using var server = new FakeSessionServer { OnShell = IdleAsync, AdvertisedMethods = ["publickey"], AuthorizedKeys = [blob] };
+        await using var client = await SshClient.ConnectAsync("target", new SshConfigConnectOptions
+        {
+            Config = SshConfig.Parse($"Host target\n User tester\n IdentityAgent \"{main.Path}\"\n ForwardAgent {value}\n"),
+            ResolveOptions = new SshConfigResolveOptions
+            {
+                LocalUser = "local",
+                HomeDirectory = _dir,
+                GetEnvironmentVariable = name => name switch { "LIMITED" => limited.Path, "EMPTY" => string.Empty, _ => null },
+            },
+            HostKeyVerifier = SshHostKeyVerifier.FromDelegate((_, _) => ValueTask.FromResult(true)),
+            TcpConnector = (_, _, _, _) =>
+            {
+                _ = server.StartAsync();
+                return ValueTask.FromResult<(Stream, IAsyncDisposable?)>((server.ClientStream, null));
+            },
+        }, Timeout());
+        await using var shell = await client.StartShellAsync(cancellationToken: Timeout());
+
+        await Assert.That(Requests(server).Any(r => r.Type == "auth-agent-req@openssh.com")).IsEqualTo(keysSeen is not null);
+        await using var channel = await server.OpenAgentChannelAsync();
+        await Assert.That(channel is not null).IsEqualTo(keysSeen is not null);
+        if (channel is not null)
+        {
+            var (_, count) = await ListKeysAsync(channel);
+            await Assert.That((int)count).IsEqualTo(keysSeen!.Value);
+        }
+    }
+
     [Test]
     public async Task ASessionAsksForForwarding_AndTheServersAgentRequestsReachTheLocalAgent()
     {

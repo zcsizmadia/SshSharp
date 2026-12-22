@@ -137,9 +137,9 @@ internal sealed class FakeAgent : IAsyncDisposable
                 }
             }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException)
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
         {
-            // The client went away.
+            // The client went away, or this agent was disposed.
         }
     }
 

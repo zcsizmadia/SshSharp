@@ -109,7 +109,7 @@ The `SshClientOptions` lists take an `SshAlgorithmList` in the same `+`, `-`, `^
 | `NumberOfPasswordPrompts` | `NumberOfPasswordPrompts` | Yes: how many times `SshConfigConnectOptions.PasswordProvider` is asked (default 3). `SshClientOptions.NumberOfPasswordPrompts` in code. |
 | `GSSAPIAuthentication`, `GSSAPIDelegateCredentials` | `GssapiAuthentication`, `GssapiDelegateCredentials` | Yes (.NET 10 and later). |
 | `BatchMode` | `BatchMode` | Yes: no prompts or passphrase requests. |
-| `ForwardAgent` | `ForwardAgent` | Yes: the agent used for authentication is forwarded; `SshConfigConnectOptions.ForwardAgentFilter` decides what the server may do with it. |
+| `ForwardAgent` | `ForwardAgent` | Yes: with `yes`, the agent used for authentication is forwarded; with a socket path or `$VARIABLE`, the agent it names, or none when the variable is not set. `SshConfigConnectOptions.ForwardAgentFilter` decides what the server may do with it. |
 
 ## Forwarding
 

@@ -80,7 +80,8 @@ public sealed class SshConfigConnectOptions
 
     /// <summary>
     /// The agent to use instead of the configured or environment one: another agent's path, or an in-process one
-    /// (<see cref="SshAgent.FromKeys"/>). It is also the agent <c>ForwardAgent yes</c> forwards.
+    /// (<see cref="SshAgent.FromKeys"/>). It is also the agent <c>ForwardAgent yes</c> forwards; a
+    /// <c>ForwardAgent</c> that names an agent forwards that one.
     /// </summary>
     public SshAgent? Agent { get; init; }
 

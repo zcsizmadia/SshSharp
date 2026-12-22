@@ -280,6 +280,8 @@ public sealed class SshConfig
             ? ctx.ExpandTokens(pc[0]) : null;
         var ipQos = ParseIPQoS(All("ipqos"));
 
+        var (forwardAgent, forwardAgentPath) = ParseForwardAgent(First("forwardagent"), ctx);
+
         return new SshHostConfig
         {
             Alias = host,
@@ -324,7 +326,8 @@ public sealed class SshConfig
             TcpKeepAlive = Bool(First("tcpkeepalive"), true),
             IPQoSInteractive = ipQos.Interactive,
             IPQoSBulk = ipQos.Bulk,
-            ForwardAgent = First("forwardagent") is { } fa && !IsNo(fa),
+            ForwardAgent = forwardAgent,
+            ForwardAgentPath = forwardAgentPath,
             GssapiAuthentication = Bool(First("gssapiauthentication"), false),
             GssapiDelegateCredentials = Bool(First("gssapidelegatecredentials"), false),
             AddKeysToAgent = ParseAddKeysToAgent(All("addkeystoagent") is { Count: > 0 } addKeys ? string.Join(' ', addKeys) : null),
@@ -381,6 +384,28 @@ public sealed class SshConfig
             ? Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ssh")
             : "/etc/ssh";
         return [Path.Join(dir, "ssh_known_hosts"), Path.Join(dir, "ssh_known_hosts2")];
+    }
+
+    /// <summary>
+    /// <c>ForwardAgent</c>: yes or no, or the agent to forward instead of the one used to log in: a socket path, or <c>$NAME</c> for a
+    /// variable that holds one. As in ssh, nothing is forwarded when that comes to nothing (an unset or empty variable).
+    /// </summary>
+    private static (bool Forward, string? Path) ParseForwardAgent(string? value, SshTokenContext ctx)
+    {
+        if (value is null || IsNo(value))
+        {
+            return (false, null);
+        }
+
+        if (value.ToLowerInvariant() is "yes" or "true" or "on")
+        {
+            return (true, null);
+        }
+
+        var path = value.StartsWith('$') && !value.StartsWith("${", StringComparison.Ordinal)
+            ? ctx.GetEnvironmentVariable(value[1..])
+            : ctx.ExpandPath(ctx.ExpandTokens(value));
+        return string.IsNullOrEmpty(path) ? (false, null) : (true, path);
     }
 
     private static string ExpandAgent(string value, SshTokenContext ctx)
