@@ -181,6 +181,30 @@ public class SshConnectionTests
     }
 
     [Test]
+    public async Task OpenFailureForAnOpenChannel_IsAProtocolError()
+    {
+        // ssh disconnects when OPEN_FAILURE names a channel that is not being opened. Taking it would leave the channel open locally
+        // but unregistered: its readers would wait until the connection ends, and its close would never be counted.
+        await using var server = new FakeSessionServer();
+        await using var client = await ConnectAsync(server);
+        await client.Connection.OpenSessionAsync(Timeout());
+        var serverChannel = server.Channels.Single();
+
+        await server.SendRawAsync(Build(w =>
+        {
+            w.WriteByte(SshMessage.ChannelOpenFailure);
+            w.WriteUInt32(serverChannel.ClientId);
+            w.WriteUInt32((uint)ChannelOpenFailureReason.ConnectFailed);
+            w.WriteString("late");
+            w.WriteString(string.Empty);
+        }));
+
+        await WaitUntilAsync(() => client.Connection.Failure is not null);
+        await Assert.That(client.Connection.Failure).IsTypeOf<SshProtocolException>();
+        await Assert.That(client.Connection.Failure!.Message).Contains("not being opened");
+    }
+
+    [Test]
     public async Task AChannelOpenedByTheServer_IsRefusedWithOpenFailure()
     {
         await using var server = new FakeSessionServer();
