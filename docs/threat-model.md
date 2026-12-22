@@ -588,6 +588,11 @@ connection, but not read or change it: each host's key is verified end to end, b
 - `Match exec` runs nothing unless the application opts in with an exec runner.
 - `ProxyCommand` runs by default, as with `ssh`. Applications that load configurations they do not control can turn it off
   with `SshConfigConnectOptions.AllowProxyCommand = false`.
+- Host and user names from the caller, which may be untrusted input, go into those commands (`%h`, `%n`, `%r`). Names with shell
+  metacharacters, glob characters (`*`, `?`, `[`, `]`), control characters, a leading `-`, more than one `%`, white space (in a
+  host name) or white space before a `-` (in a user name) are refused. A `%` in the caller's host name is never expanded: only
+  `HostName` has tokens. A CNAME target or a `HostCanonicalizer` answer that is no plain host name is not used. Names written in
+  the configuration are trusted as written.
 - The password, keyboard-interactive answers and keys given in `SshConfigConnectOptions` (`Password`, `KeyboardInteractive`,
   `PrivateKeys`) go to the destination only: a `ProxyJump` hop, perhaps run by someone else, is never offered them, and logs in
   with its own configuration's identity files and the agent. The same holds for `PasswordProvider` and `ChangePassword`: they are

@@ -227,8 +227,10 @@ public sealed class SshConfig
 
         // The host and user come from the caller, and may come from untrusted input. They are substituted into Match exec and
         // ProxyCommand (%h, %n, %r), which run in a shell, so shell metacharacters are refused, as OpenSSH does since 9.6 (CVE-2023-51385).
-        // A host name never contains white space, and a space would split %h into extra arguments of ProxyCommand. User names keep
-        // theirs (Windows account names can have spaces), as OpenSSH allows.
+        // Glob characters are too, as the shell would put file names in their place, and so is a second %, as cmd.exe would put a
+        // variable's value in the place of %NAME%. A host name never contains white space, and a space would split %h into extra
+        // arguments of ProxyCommand. User names keep theirs (Windows account names can have spaces), as OpenSSH allows, but not before
+        // a '-', where the rest would be an option.
         RequireSafe(host, nameof(host), "host name");
         if (host.Any(char.IsWhiteSpace))
         {
@@ -240,6 +242,11 @@ public sealed class SshConfig
         {
             // Stryker disable once String : the message is for people
             RequireSafe(explicitUser, nameof(options), "user name");
+            if (explicitUser.Zip(explicitUser.Skip(1)).Any(pair => char.IsWhiteSpace(pair.First) && pair.Second == '-'))
+            {
+                // Stryker disable once String : the message is for people
+                throw new ArgumentException("The user name contains a '-' after white space.", nameof(options));
+            }
         }
 
         var values = new SshConfigResolver(_documents, host, options, answers).Run();
@@ -250,7 +257,8 @@ public sealed class SshConfig
         var hostContext = new SshTokenContext(host, host, 22, string.Empty, options.LocalUser, options.HomeDirectory,
             options.LocalHostName, options.GetEnvironmentVariable);
         // ssh lowercases the target name (it is a DNS name); %h and HostName then use the lowercase form.
-        var hostName = hostContext.ExpandTokens(First("hostname") ?? host).ToLowerInvariant();
+        // Only HostName has tokens: a % in the caller's name is part of it (an address with a scope), never the local user's name, say.
+        var hostName = (First("hostname") is { } configured ? hostContext.ExpandTokens(configured) : host).ToLowerInvariant();
         var port = options.Port ?? ParsePort(First("port")) ?? 22;
         var user = options.User ?? First("user") ?? options.LocalUser;
         var proxyJump = First("proxyjump");
@@ -363,14 +371,23 @@ public sealed class SshConfig
 
     private static void RequireSafe(string value, string parameterName, string what)
     {
-        if (value.StartsWith('-') || value.AsSpan().IndexOfAny(UnsafeCharacters) >= 0 || value.Any(char.IsControl))
+        if (!IsSafe(value))
         {
             // Stryker disable once String : the message is for people
-            throw new ArgumentException($"The {what} contains characters that are not allowed (shell metacharacters, control characters, or a leading '-').", parameterName);
+            throw new ArgumentException($"The {what} contains characters that are not allowed (shell metacharacters, control characters, more than one '%', or a leading '-').", parameterName);
         }
     }
 
-    private static readonly System.Buffers.SearchValues<char> UnsafeCharacters = System.Buffers.SearchValues.Create("'`\"$\\;&<>|(){}");
+    private static bool IsSafe(string value) =>
+        !value.StartsWith('-') && value.AsSpan().IndexOfAny(UnsafeCharacters) < 0 && !value.Any(char.IsControl) && value.Count(c => c == '%') <= 1;
+
+    /// <summary>
+    /// Whether a name from DNS (a CNAME target, or a canonicalizer's answer) can be used as the host name: like the caller's, it goes into
+    /// commands a shell runs, and whoever answers the query chooses it. No DNS name has a <c>%</c>.
+    /// </summary>
+    internal static bool IsSafeDnsName(string name) => IsSafe(name) && !name.Any(c => char.IsWhiteSpace(c) || c == '%');
+
+    private static readonly System.Buffers.SearchValues<char> UnsafeCharacters = System.Buffers.SearchValues.Create("'`\"$\\;&<>|(){}*?[]");
 
     private static IReadOnlyList<string> KnownHostsFiles(Dictionary<string, List<string>> values, string key, IReadOnlyList<string> defaults) =>
         !values.TryGetValue(key, out var files) || files.Count == 0 ? defaults

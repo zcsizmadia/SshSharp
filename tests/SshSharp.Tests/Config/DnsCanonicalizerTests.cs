@@ -150,6 +150,20 @@ public sealed class DnsCanonicalizerTests
     }
 
     [Test]
+    [Arguments("a;id.example.net")]
+    [Arguments("a b.example.net")]
+    [Arguments("*.example.net")]
+    [Arguments("%u.example.net")]
+    [Arguments("-e.example.net")]
+    public async Task ACnameThatIsNoHostName_IsNotFollowed(string target)
+    {
+        // Whoever answers the DNS query chooses it, and it would go into ProxyCommand and Match exec (%h), which run in a shell.
+        var dns = new FakeDns(("web.corp.example.com.", target));
+        var host = await ResolveAsync(Canonicalize + "CanonicalizePermittedCNAMEs *:*\n", "web", dns);
+        await Assert.That(host.HostName).IsEqualTo("web.corp.example.com");
+    }
+
+    [Test]
     public async Task ACnameInCapitals_CannotSlipPastANegatedTarget_AndIsFollowedLowercased()
     {
         // As OpenSSH master (42751c85c5): the target is matched without regard to case, so a DNS answer in capitals cannot evade a
