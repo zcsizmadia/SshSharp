@@ -77,8 +77,10 @@ await windows.UploadFileAsync("report.csv", @"C:\Reports\May 2024\report.csv", n
 > or another untrusted source, use [SFTP](sftp.md), which sends paths as data and runs no shell.
 
 When downloading, every name the server sends must be a single path component (no `/`, `\`, `:`, `.`, `..` or control characters),
-and a single-file download accepts exactly one file: a hostile server cannot write outside the target or slip in extra files
-(CVE-2019-6111). Permission bits from the server are applied without set-id or sticky bits, and only with `Preserve`.
+and a download accepts exactly one top file or directory: a hostile server cannot write outside the target or slip in extra files
+(CVE-2019-6111). When the local path is an existing directory, that top name must also be exactly the one you asked for (the last
+component of the remote path), so the server cannot pick another file there to replace, such as `.bashrc`. Inside a directory
+you download, the names are the server's. Permission bits from the server are applied without set-id or sticky bits, and only with `Preserve`.
 
 ## Tracing and metrics
 

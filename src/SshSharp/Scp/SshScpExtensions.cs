@@ -133,7 +133,8 @@ public static class SshScpExtensions
 
     /// <summary>
     /// Downloads the remote file <paramref name="remotePath"/> to <paramref name="localPath"/> (a file, or an existing directory to put it
-    /// in under the remote name).
+    /// in under the remote name). In an existing directory, the server must send the name <paramref name="remotePath"/> ends in: any other
+    /// fails the transfer, before anything is written.
     /// </summary>
     /// <exception cref="SshException">The file does not exist, is a directory, or the transfer failed (<see cref="SshFailureReason.TransferFailed"/>).</exception>
     public static Task DownloadFileAsync(this SshClient client, string remotePath, string localPath, SshScpOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -146,7 +147,7 @@ public static class SshScpExtensions
         ArgumentException.ThrowIfNullOrEmpty(localPath);
         options ??= new SshScpOptions();
         await using var scp = await ScpChannel.StartAsync(client, options, "-f", remotePath, cancellationToken).ConfigureAwait(false);
-        var sink = new FileSink(localPath, directoryTarget: Directory.Exists(localPath), recursive: false, options);
+        var sink = new FileSink(localPath, directoryTarget: Directory.Exists(localPath), LastComponent(remotePath, options.PathQuoting), recursive: false, options);
         await ReceiveAsync(scp, sink, options, cancellationToken).ConfigureAwait(false);
         if (sink.Files == 0)
         {
@@ -180,7 +181,8 @@ public static class SshScpExtensions
 
     /// <summary>
     /// Downloads the remote directory <paramref name="remotePath"/> and everything in it (<c>scp -r</c>). As with scp, it becomes
-    /// <paramref name="localDirectory"/> when that does not exist, or a directory inside it when it does.
+    /// <paramref name="localDirectory"/> when that does not exist, or a directory inside it when it does. In an existing directory, the
+    /// server must send the name <paramref name="remotePath"/> ends in: any other fails the transfer, before anything is written.
     /// </summary>
     /// <exception cref="SshException">The transfer failed (<see cref="SshFailureReason.TransferFailed"/>).</exception>
     public static Task DownloadDirectoryAsync(this SshClient client, string remotePath, string localDirectory, SshScpOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -193,7 +195,7 @@ public static class SshScpExtensions
         ArgumentException.ThrowIfNullOrEmpty(localDirectory);
         options ??= new SshScpOptions();
         await using var scp = await ScpChannel.StartAsync(client, options, "-r -f", remotePath, cancellationToken).ConfigureAwait(false);
-        var sink = new FileSink(localDirectory, directoryTarget: Directory.Exists(localDirectory), recursive: true, options);
+        var sink = new FileSink(localDirectory, directoryTarget: Directory.Exists(localDirectory), LastComponent(remotePath, options.PathQuoting), recursive: true, options);
         await ReceiveAsync(scp, sink, options, cancellationToken).ConfigureAwait(false);
         return scp.Transferred;
     }
@@ -363,10 +365,12 @@ public static class SshScpExtensions
 
     /// <summary>
     /// Files and directories on disk under a target. Every name is one checked path component, so writes stay inside the target whatever
-    /// the server sends.
+    /// the server sends. Inside a target that exists already (<paramref name="directoryTarget"/>), the top name must also be
+    /// <paramref name="requestedName"/>, or the server could pick which of the files there to replace.
     /// </summary>
-    private sealed class FileSink(string target, bool directoryTarget, bool recursive, SshScpOptions options) : Sink
+    private sealed class FileSink(string target, bool directoryTarget, string requestedName, bool recursive, SshScpOptions options) : Sink
     {
+        private bool _topDirectorySent;
         private readonly Stack<string> _directories = new();
         private readonly Stack<(string Path, int Mode, (DateTime Modified, DateTime Accessed)? Times)> _pendingDirectories = new();
         private string? _lastFile;
@@ -392,7 +396,27 @@ public static class SshScpExtensions
                 throw new SshException(SshFailureReason.TransferFailed, "The remote scp sent more than one file.");
             }
 
-            return directoryTarget ? Path.Join(target, name) : target;
+            return TopPath(name);
+        }
+
+        /// <summary>
+        /// Where the requested file or directory itself goes: the target, or inside it when it exists, under the name asked for. The path
+        /// is never a pattern (every <see cref="SshScpPathQuoting"/> quotes or refuses wildcards), so scp sends exactly its last component.
+        /// </summary>
+        private string TopPath(string name)
+        {
+            if (!directoryTarget)
+            {
+                return target; // the caller named it; what the server calls it does not matter
+            }
+
+            if (!string.Equals(name, requestedName, StringComparison.Ordinal))
+            {
+                throw new SshException(SshFailureReason.TransferFailed,
+                    $"The remote scp sent '{ServerText.Clean(name, 100)}', which is not the name that was requested. To accept any name, download to a local path that does not exist yet.");
+            }
+
+            return Path.Join(target, name);
         }
 
         public override (Stream Stream, bool Owned) OpenFile(string name)
@@ -415,7 +439,22 @@ public static class SshScpExtensions
             }
 
             // The top directory becomes the target, or goes inside it when it exists, as with scp -r.
-            var path = _directories.Count > 0 ? Path.Join(_directories.Peek(), name) : directoryTarget ? Path.Join(target, name) : target;
+            string path;
+            if (_directories.Count > 0)
+            {
+                path = Path.Join(_directories.Peek(), name);
+            }
+            else
+            {
+                if (_topDirectorySent)
+                {
+                    throw new SshException(SshFailureReason.TransferFailed, "The remote scp sent more than one directory.");
+                }
+
+                path = TopPath(name);
+                _topDirectorySent = true;
+            }
+
             Directory.CreateDirectory(path);
             _directories.Push(path);
             _pendingDirectories.Push((path, mode, times));
@@ -544,7 +583,11 @@ public static class SshScpExtensions
     /// also ends components at <c>\</c> and a drive's <c>:</c>, and a device path (unquoted) at its file system's <c>:</c>, as in
     /// <c>flash:backup.cfg</c>; scp refuses a name that still holds a separator.
     /// </summary>
-    private static string RemoteFileName(string remotePath, SshScpPathQuoting quoting)
+    private static string RemoteFileName(string remotePath, SshScpPathQuoting quoting) =>
+        LastComponent(remotePath, quoting) is { Length: > 0 } name ? name : throw new ArgumentException("The remote path must name a file.", nameof(remotePath));
+
+    /// <summary>The last component of a remote path, without trailing separators, as scp names it; empty when there is none (<c>/</c>).</summary>
+    private static string LastComponent(string remotePath, SshScpPathQuoting quoting)
     {
         char[] separators = quoting switch
         {
@@ -553,7 +596,6 @@ public static class SshScpExtensions
             _ => ['/'],
         };
         var name = remotePath.TrimEnd(separators);
-        name = name[(name.LastIndexOfAny(separators) + 1)..];
-        return name.Length > 0 ? name : throw new ArgumentException("The remote path must name a file.", nameof(remotePath));
+        return name[(name.LastIndexOfAny(separators) + 1)..];
     }
 }

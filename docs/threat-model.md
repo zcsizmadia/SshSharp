@@ -502,7 +502,10 @@ connection, but not read or change it: each host's key is verified end to end, b
 - Names the server sends must be single path components: not empty, `.` or `..`, and free of separators, drive colons and
   control characters (the CVE-2019-6111 pattern). On Windows, device names (`CON`, `NUL`, `COM1`, ...) and names ending
   in a dot or space are refused too.
-- A single-file download refuses a second file or a directory.
+- When the local path is an existing directory, the top name must be exactly the last component of the remote path, so the server
+  cannot choose which file there to replace (`.bashrc`) or add (`.ssh/authorized_keys`). When the local path does not exist yet, the
+  caller has named the result and the server's name is not used. Names inside a downloaded directory are the server's choice.
+- A single-file download refuses a second file or a directory, and a directory download a second top directory.
 - File modes from the server apply only with `Preserve`, and only the permission bits, never set-id or sticky.
 - Remote paths, for downloads and uploads, are part of the command line run on the server (`scp -t <path>`, `scp -f <path>`), so
   how they are written decides whether a path can run a command as the logged-in user: the issue behind CVE-2020-15778 and
