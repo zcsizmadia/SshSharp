@@ -1,3 +1,4 @@
+using System.Buffers;
 using SshSharp.Protocol;
 
 namespace SshSharp.Tests.Protocol;
@@ -48,7 +49,11 @@ public class SshChannelStateTests
         channel.SplitExtended = true;
         for (var i = 0; i < 100; i++)
         {
-            channel.OnData(new DecodedPacket(new byte[16], 0, 16, 16), 9, 0, isExtended);
+            // Rented as the decoder rents it: the channel gives the buffer back to the pool, and instrumented builds check that it came from
+            // there.
+            var buffer = ArrayPool<byte>.Shared.Rent(16);
+            Instrumentation.Rented(buffer, nameof(DataWithoutBytes_IsNotQueued));
+            channel.OnData(new DecodedPacket(buffer, 0, 16, 16), 9, 0, isExtended);
         }
 
         await Assert.That(channel.TryRead(out _)).IsFalse();
