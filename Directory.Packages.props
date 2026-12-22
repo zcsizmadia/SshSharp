@@ -6,6 +6,9 @@
     <PackageVersion Include="TUnit" Version="1.95.10" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
+    <!-- Only to keep SourceLink's dependency out of the build; see the PackageReference beside SourceLink's. Must be at least the version
+         SourceLink depends on. -->
+    <PackageVersion Include="System.IO.Hashing" Version="11.0.1" />
     <PackageVersion Include="System.IO.Pipelines" Version="10.0.12" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
     <PackageVersion Include="Microsoft.Extensions.FileProviders.Abstractions" Version="10.0.12" />
