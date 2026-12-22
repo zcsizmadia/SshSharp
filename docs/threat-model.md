@@ -430,6 +430,12 @@ connection, but not read or change it: each host's key is verified end to end, b
 - With `Preserve`, a download applies the server's permission bits (read, write and execute for owner, group and others; never
   set-id or sticky) where this machine has Unix modes, without the local umask, as `sftp -p` does: a server can make what it sends
   world-writable. A directory's mode is applied after its contents, and a name listed twice is fetched once.
+- With `Preserve`, a file that is private on one side is not readable by others on the other side while it is transferred, nor after
+  a transfer that failed: what a download creates has no more than the remote permissions from the start (with the owner's to
+  write), and an existing local file or directory loses anything beyond them before contents go in. An upload creates remote files
+  and directories the same way; an existing remote file keeps its permissions until the upload ends, as with `sftp`. Not covered:
+  the top directory of a transfer, which gets no permissions, and transfers without `Preserve`, whose files get this machine's (or the
+  server's) defaults, usually readable by everyone.
 - With `Preserve`, an upload never sets times or permissions through a path that may have changed since the file or directory was
   created. Another user who can write to the destination could replace it with a symbolic link meanwhile, and a path `SETSTAT`
   would follow the link and apply this user's mode and times to its target, such as a file or directory this user owns. A file's
@@ -524,7 +530,8 @@ connection, but not read or change it: each host's key is verified end to end, b
   cannot choose which file there to replace (`.bashrc`) or add (`.ssh/authorized_keys`). When the local path does not exist yet, the
   caller has named the result and the server's name is not used. Names inside a downloaded directory are the server's choice.
 - A single-file download refuses a second file or a directory, and a directory download a second top directory.
-- File modes from the server apply only with `Preserve`, and only the permission bits, never set-id or sticky.
+- File modes from the server apply only with `Preserve`, and only the permission bits, never set-id or sticky. They then limit a file
+  or directory from the start, as for SFTP. Without `Preserve`, downloads get this machine's defaults.
 - Remote paths, for downloads and uploads, are part of the command line run on the server (`scp -t <path>`, `scp -f <path>`), so
   how they are written decides whether a path can run a command as the logged-in user: the issue behind CVE-2020-15778 and
   SSH.NET's GHSA-mggc-4xg6-vcxf. `SshScpOptions.PathQuoting` chooses how:

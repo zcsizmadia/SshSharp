@@ -263,6 +263,70 @@ public sealed class ScpTests : IDisposable
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task PreservedPermissions_HoldWhileTheContentsArrive(bool existing)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Skip.Test("Unix modes only.");
+            return;
+        }
+
+        const UnixFileMode others = (UnixFileMode)0x3F; // 0077
+        var target = Path.Combine(_dir, "private");
+        var file = Path.Combine(target, "key");
+        if (existing)
+        {
+            Directory.CreateDirectory(target);
+            await System.IO.File.WriteAllTextAsync(file, "old");
+            System.IO.File.SetUnixFileMode(target, (UnixFileMode)0x1ED); // 0755
+            System.IO.File.SetUnixFileMode(file, (UnixFileMode)0x1A4); // 0644
+        }
+
+        var during = new List<UnixFileMode>();
+        await using var server = new FakeSessionServer
+        {
+            OnExec = async script =>
+            {
+                var input = new Input(script);
+                await input.ByteAsync();
+                await script.StdoutAsync(Text("D0700 0 private\n"));
+                await input.ByteAsync();
+                await script.StdoutAsync(Text("C0400 6 key\n"));
+                await input.ByteAsync(); // acknowledged: the local file is open
+                if (!OperatingSystem.IsWindows())
+                {
+                    var into = existing ? Path.Combine(target, "private") : target;
+                    during.Add(System.IO.File.GetUnixFileMode(into));
+                    during.Add(System.IO.File.GetUnixFileMode(Path.Combine(into, "key")));
+                }
+
+                await script.StdoutAsync([.. Text("secret"), 0]);
+                await input.ByteAsync();
+                await script.StdoutAsync(Text("E\n"));
+                await input.ByteAsync();
+                await script.FinishAsync(0);
+            },
+        };
+        if (existing)
+        {
+            // An existing target gets the directory inside it, as with scp -r.
+            Directory.Move(target, target + "-there");
+            Directory.CreateDirectory(target);
+            Directory.Move(target + "-there", Path.Combine(target, "private"));
+            file = Path.Combine(target, "private", "key");
+        }
+
+        await using var client = await ConnectAsync(server);
+        await client.DownloadDirectoryAsync("/srv/private", target, new SshScpOptions { Preserve = true }, Timeout());
+
+        await Assert.That(during.Count).IsEqualTo(2);
+        await Assert.That(during.All(mode => (mode & others) == 0)).IsTrue();
+        await Assert.That(System.IO.File.GetUnixFileMode(file)).IsEqualTo(UnixFileMode.UserRead);
+    }
+
+    [Test]
     [Arguments("../escape.txt")]
     [Arguments("..")]
     [Arguments(".")]

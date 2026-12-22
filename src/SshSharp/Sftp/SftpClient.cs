@@ -678,6 +678,7 @@ public sealed partial class SftpClient : IAsyncDisposable
             }
 
             var created = false;
+            var permissions = options.Preserve ? attributes?.Permissions : null;
             var segments = segmented && attributes!.Size is { } size ? (int)Math.Min(options.Segments, size / MinSegmentBytes) : 1;
             var total = segments > 1
                 ? await DownloadSegmentedAsync(handle, remotePath, localPath, attributes!, segments, options, cancellationToken).ConfigureAwait(false)
@@ -705,8 +706,9 @@ public sealed partial class SftpClient : IAsyncDisposable
                 try
                 {
                     var mode = resumeFrom > 0 ? FileMode.Append : options.Overwrite || options.Resume ? FileMode.Create : FileMode.CreateNew;
-                    await using var file = new FileStream(localPath, mode, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true);
+                    await using var file = PreservedMode.OpenWrite(localPath, mode, 64 * 1024, permissions);
                     created = resumeFrom == 0;
+                    PreservedMode.Restrict(file.SafeFileHandle, permissions);
                     return await DownloadHandleAsync(handle, remotePath, file, resumeFrom, attributes?.Size, options, cancellationToken).ConfigureAwait(false);
                 }
                 catch when (created && !options.Resume)
@@ -773,8 +775,11 @@ public sealed partial class SftpClient : IAsyncDisposable
             var created = false;
             try
             {
-                using var file = File.OpenHandle(localPath, mode, FileAccess.Write, FileShare.None, FileOptions.Asynchronous);
+                var permissions = options.Preserve ? attributes.Permissions : null;
+                using var stream = PreservedMode.OpenWrite(localPath, mode, bufferSize: 0, permissions);
                 created = true;
+                var file = stream.SafeFileHandle;
+                PreservedMode.Restrict(file, permissions);
                 RandomAccess.SetLength(file, size);
 
                 using var failed = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -892,7 +897,8 @@ public sealed partial class SftpClient : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(source);
         options ??= new SftpTransferOptions();
         var mode = options.Resume ? FileMode.OpenOrCreate : options.Overwrite ? FileMode.Create : FileMode.CreateNew;
-        var (handle, _) = await OpenHandleAsync(remotePath, mode, FileAccess.Write, cancellationToken).ConfigureAwait(false);
+        var (handle, _) = await OpenHandleAsync(remotePath, mode, FileAccess.Write, PreservedMode.WhileWriting(preserved?.Permissions), cancellationToken)
+            .ConfigureAwait(false);
         var failing = false;
         try
         {
@@ -1056,7 +1062,12 @@ public sealed partial class SftpClient : IAsyncDisposable
 
     // ---- handle operations, also used by SftpFileStream ----
 
-    internal async Task<(byte[] Handle, uint Flags)> OpenHandleAsync(string path, FileMode mode, FileAccess access, CancellationToken cancellationToken)
+    internal Task<(byte[] Handle, uint Flags)> OpenHandleAsync(string path, FileMode mode, FileAccess access, CancellationToken cancellationToken) =>
+        OpenHandleAsync(path, mode, access, permissions: null, cancellationToken);
+
+    // permissions: for a file this creates (the server's umask applies); null for the server's default.
+    private async Task<(byte[] Handle, uint Flags)> OpenHandleAsync(string path, FileMode mode, FileAccess access, UnixFileMode? permissions,
+        CancellationToken cancellationToken)
     {
         CheckPath(path);
         var flags = access switch
@@ -1091,7 +1102,7 @@ public sealed partial class SftpClient : IAsyncDisposable
         {
             w.WriteString(path);
             w.WriteUInt32(flags);
-            w.WriteUInt32(0); // no attributes: the server's defaults (0666 less its umask)
+            new SftpFileAttributes { Permissions = permissions }.Write(w); // none: the server's defaults (0666 less its umask)
         }, cancellationToken, CloseOrphanedHandle).ConfigureAwait(false);
         return (ExpectHandle(reply, "Opening", path), flags);
     }
@@ -1771,7 +1782,8 @@ public sealed class SftpTransferOptions
     /// download to Windows keeps the times only, and an upload from Windows sends none. Unlike OpenSSH, setuid, setgid and the sticky bit
     /// are never copied, so a server cannot hand this machine a setuid file. An upload sets a file's attributes through its open handle
     /// before closing it, and a directory's without following a symbolic link (<c>lsetstat@openssh.com</c>, where the server has it), so
-    /// another user who replaces either with a link meanwhile cannot have them applied to the link's target.
+    /// another user who replaces either with a link meanwhile cannot have them applied to the link's target. What a transfer creates has no
+    /// more than these permissions from the start (with the owner's to write), and so does a local file or directory it replaces or fills.
     /// </summary>
     public bool Preserve { get; init; }
 

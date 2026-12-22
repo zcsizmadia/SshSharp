@@ -5,7 +5,8 @@ public sealed class SshScpOptions
 {
     /// <summary>
     /// Keep the source's modification and access times and its permission bits, as <c>scp -p</c> does: on uploads the server gets
-    /// them, and on downloads the local file gets them (the permission bits on Unix only). Default false.
+    /// them, and on downloads the local file gets them (the permission bits on Unix only; nobody but the owner has more while the
+    /// contents arrive). Default false.
     /// </summary>
     public bool Preserve { get; init; }
 

@@ -42,8 +42,8 @@ public sealed partial class SftpClient
         using var local = File.OpenHandle(localPath, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.Asynchronous);
         var size = RandomAccess.GetLength(local);
         var segments = (int)Math.Min(options.Segments, size / MinSegmentBytes);
-        var (handle, _) = await OpenHandleAsync(remotePath, options.Overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, cancellationToken)
-            .ConfigureAwait(false);
+        var (handle, _) = await OpenHandleAsync(remotePath, options.Overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write,
+            PreservedMode.WhileWriting(preserved?.Permissions), cancellationToken).ConfigureAwait(false);
         var siblings = new List<(SftpClient Client, byte[] Handle)>();
         var failing = false;
         try

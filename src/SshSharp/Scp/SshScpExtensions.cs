@@ -276,7 +276,7 @@ public static class SshScpExtensions
                     var (mode, size, name) = ParseEntry(await scp.ReadLineAsync(cancellationToken).ConfigureAwait(false))
                         ?? throw await scp.FailureAsync("The remote scp sent a malformed file line.").ConfigureAwait(false);
                     var path = sink.Describe(name);
-                    var (destination, owned) = sink.OpenFile(name);
+                    var (destination, owned) = sink.OpenFile(name, mode);
                     try
                     {
                         await scp.SendAckAsync(cancellationToken).ConfigureAwait(false);
@@ -346,7 +346,7 @@ public static class SshScpExtensions
         public abstract string Describe(string name);
 
         /// <summary>Where the file's bytes go, and whether the transfer owns (and so disposes) that stream.</summary>
-        public abstract (Stream Stream, bool Owned) OpenFile(string name);
+        public abstract (Stream Stream, bool Owned) OpenFile(string name, int mode);
 
         public abstract void Finish(string name, int mode, (DateTime Modified, DateTime Accessed)? times);
 
@@ -360,7 +360,7 @@ public static class SshScpExtensions
     {
         public override string Describe(string name) => CheckName(name);
 
-        public override (Stream Stream, bool Owned) OpenFile(string name)
+        public override (Stream Stream, bool Owned) OpenFile(string name, int mode)
         {
             if (Files++ > 0)
             {
@@ -437,13 +437,26 @@ public static class SshScpExtensions
             return Path.Join(target, name);
         }
 
-        public override (Stream Stream, bool Owned) OpenFile(string name)
+        public override (Stream Stream, bool Owned) OpenFile(string name, int mode)
         {
             var path = FilePath(name);
             Files++;
             _lastFile = path;
-            return (new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true), true);
+            var file = PreservedMode.OpenWrite(path, FileMode.Create, 64 * 1024, Permissions(mode));
+            try
+            {
+                PreservedMode.Restrict(file.SafeFileHandle, Permissions(mode));
+                return (file, true);
+            }
+            catch
+            {
+                file.Dispose();
+                throw;
+            }
         }
+
+        /// <summary>The permissions to give what the server sends, or null without <see cref="SshScpOptions.Preserve"/>.</summary>
+        private UnixFileMode? Permissions(int mode) => options.Preserve ? (UnixFileMode)mode & PreservedMode.Bits : null;
 
         public override void Finish(string name, int mode, (DateTime Modified, DateTime Accessed)? times) =>
             Apply(_lastFile!, mode, times, isDirectory: false);
@@ -473,7 +486,7 @@ public static class SshScpExtensions
                 _topDirectorySent = true;
             }
 
-            Directory.CreateDirectory(path);
+            PreservedMode.CreateDirectory(path, Permissions(mode));
             _directories.Push(path);
             _pendingDirectories.Push((path, mode, times));
         }
@@ -499,7 +512,7 @@ public static class SshScpExtensions
 
             if (!OperatingSystem.IsWindows())
             {
-                File.SetUnixFileMode(path, (UnixFileMode)(mode & 0x1FF)); // the rwx bits only, never set-id or sticky from the server
+                File.SetUnixFileMode(path, (UnixFileMode)mode & PreservedMode.Bits); // the rwx bits only, never set-id or sticky from the server
             }
 
             if (times is { } t)

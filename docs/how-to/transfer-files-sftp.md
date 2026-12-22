@@ -150,6 +150,7 @@ several files at once over the same session:
   server's `MaxSessions` (10 by default) caps them; a file that gets no extra session is transferred over the main one.
 - **`Preserve`** sets directory times and permissions after every file is in, the deepest first; on upload without following a
   symbolic link (`lsetstat@openssh.com`), so a directory replaced by a link meanwhile does not pass them on to the link's target.
+  Until then a new directory allows no more than those permissions, plus what its owner needs to fill it.
 - **`Progress`** reports each file by its path, interleaved, but never from two threads at once.
 
 ### Notes and pitfalls
