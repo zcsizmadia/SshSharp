@@ -151,8 +151,10 @@ As with ssh, a file that cannot be read, or a KRL that is malformed or uses a se
 not know, refuses every host key ("Error checking host key ... in the revoked keys file (RevokedHostKeys): ..." and what is wrong,
 such as "the file does not exist"): a revocation list that cannot be checked must not let a revoked key through. In a text list of
 keys, a malformed certificate line of a type SshSharp accepts (Ed25519, ECDSA, RSA, FIDO) does the same, while lines that are not
-keys, plain keys that do not parse and certificates of types SshSharp never accepts (DSA) are skipped, as OpenSSH skips them. A KRL's signature sections are read but not verified; the file is trusted as local
-configuration. `UpdateHostKeys` never learns a revoked key.
+keys, plain keys that do not parse and certificates of types SshSharp never accepts (DSA) are skipped, as OpenSSH skips them.
+A line ends at a NUL byte, as ssh reads it. A KRL that names a certificate as a certificate authority is malformed: no
+certificate is signed by one. A KRL's signature sections are read but not verified; the file is trusted as local configuration.
+`UpdateHostKeys` never learns a revoked key.
 
 To check a key or certificate against such a file yourself (a user's, in a bastion or a portal, as sshd's `RevokedKeys` does), use
 `SshKeyRevocationList`; see [Certificates: check revocation](how-to/certificates.md#check-revocation).
