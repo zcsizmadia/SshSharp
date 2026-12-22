@@ -487,7 +487,8 @@ machine, copying 64 MiB took 9.7 s, against 17.0 s before, the same as `UploadAs
 
 - **Where errors appear.** A write the server refuses is thrown by a later call: the next `WriteAsync` that finds it, `FlushAsync`,
   a read, `SetLength`, or at the latest `DisposeAsync`. It is never lost. After that, the stream is faulted: every call throws the
-  same exception, and disposing still closes the remote file. The [SFTP guide](../sftp.md#writes-in-flight) lists what each call
+  same exception, and disposing still closes the remote file. `DisposeAsync` also throws when the server refuses to close a file
+  written through the stream, since some servers report a write error (a full disk, a quota) only then. The [SFTP guide](../sftp.md#writes-in-flight) lists what each call
   waits for.
 - **End with `FlushAsync`** (or rely on `await using`) to see a failure where you handle it, and to have the server write the file
   to disk where it can (`fsync@openssh.com`).

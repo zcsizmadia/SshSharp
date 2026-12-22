@@ -959,7 +959,7 @@ public sealed partial class SftpClient : IAsyncDisposable
         {
             // After a failure (a cancellation included) the server may have stopped answering, and the CLOSE may wait behind a write
             // that cannot be sent: closing waits no longer than the cleanup does.
-            await CloseHandleAsync(handle, failing ? CleanupWait : null).ConfigureAwait(false);
+            await CloseHandleAsync(handle, failing ? CleanupWait : null, failing ? null : remotePath).ConfigureAwait(false);
         }
     }
 
@@ -1218,14 +1218,23 @@ public sealed partial class SftpClient : IAsyncDisposable
 
     internal static void ExpectWritten(SftpResponse reply, string path) => ExpectOk(reply, "Writing", path);
 
-    /// <summary>Closes a handle, waiting at most <paramref name="limit"/> (30 s by default) for the answer; a failure is ignored.</summary>
-    internal async Task CloseHandleAsync(byte[] handle, TimeSpan? limit = null)
+    /// <summary>
+    /// Closes a handle, waiting at most <paramref name="limit"/> (30 s by default) for the answer. A failure is ignored, except that with
+    /// <paramref name="written"/> (the path of a file written through the handle) the server's refusal is thrown as an
+    /// <see cref="SftpException"/>: some servers report a write error only when the file is closed (a full disk or quota on a network
+    /// file system, a flush that fails), and sftp counts a failed close as a failed upload.
+    /// </summary>
+    internal async Task CloseHandleAsync(byte[] handle, TimeSpan? limit = null, string? written = null)
     {
         try
         {
             using var timeout = new CancellationTokenSource(limit ?? TimeSpan.FromSeconds(30), Clock);
             var reply = await _channel.RequestAsync(SftpProtocol.Close, w => w.WriteString(handle), timeout.Token).ConfigureAwait(false);
-            ExpectOk(reply, "Closing", null);
+            ExpectOk(reply, "Closing", written);
+        }
+        catch (SftpException) when (written is not null)
+        {
+            throw;
         }
         catch (Exception ex) when (ex is SshException or OperationCanceledException)
         {
