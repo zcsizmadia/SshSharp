@@ -1,9 +1,10 @@
 # OpenSSH compatibility
 
 SshSharp behaves as OpenSSH's `ssh` does wherever a library can, and says where it does not. Its behavior has been reviewed
-against OpenSSH releases through **10.6p2** ([#419](https://github.com/zcsizmadia/SshSharp/issues/419)). This page covers
-behavior: protocol extensions, host key rules, authentication, and what is left out. For what each `ssh_config` option does,
-directive by directive, see [ssh_config directives](ssh-config.md).
+against OpenSSH releases through **10.6p2**, and against its development branch to December 2026
+([#419](https://github.com/zcsizmadia/SshSharp/issues/419)). This page covers behavior: protocol extensions, host key rules,
+authentication, and what is left out. For what each `ssh_config` option does, directive by directive, see
+[ssh_config directives](ssh-config.md).
 
 - **Same**: behaves as `ssh` does.
 - **Differs**: deliberately different, for the reason given.
