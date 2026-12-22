@@ -38,6 +38,9 @@ public sealed class SftpFileSystem : IFileSystem, IDisposable, IAsyncDisposable
     private readonly SftpSessions _sessions;
     private string? _currentDirectory;
 
+    /// <summary>The most memory the listings a recursive search or delete holds at once may take (see <see cref="HeldListings"/>); settable for the tests.</summary>
+    internal long MaxListingBytes { get; set; } = 1024L * 1024 * 1024;
+
     /// <summary>A file system over <paramref name="sftp"/>.</summary>
     /// <param name="sftp">The SFTP session to use; it stays the caller's to dispose, after the file system is no longer used.</param>
     /// <param name="options">Timeouts.</param>

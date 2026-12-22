@@ -66,7 +66,7 @@ internal sealed class SftpDirectory(SftpFileSystem fileSystem) : IDirectory
 
         if (recursive)
         {
-            DeleteTree(full);
+            DeleteTree(full, new HeldListings(fileSystem), 0);
         }
         else
         {
@@ -74,24 +74,15 @@ internal sealed class SftpDirectory(SftpFileSystem fileSystem) : IDirectory
         }
     }
 
-    private void DeleteTree(string full)
+    private void DeleteTree(string full, HeldListings held, int depth)
     {
-        var entries = fileSystem.Run(full, true, async (sftp, ct) =>
-        {
-            var list = new List<SftpFileInfo>();
-            await foreach (var entry in sftp.ListDirectoryAsync(full, ct).ConfigureAwait(false))
-            {
-                list.Add(entry);
-            }
-
-            return list;
-        }, retry: true);
+        var entries = held.Read(full, depth);
         foreach (var entry in entries)
         {
             var child = RemotePath.Join(full, entry.Name);
             if (entry.Attributes.IsDirectory)
             {
-                DeleteTree(child);
+                DeleteTree(child, held, depth + 1);
             }
             else
             {
@@ -99,6 +90,7 @@ internal sealed class SftpDirectory(SftpFileSystem fileSystem) : IDirectory
             }
         }
 
+        held.Release(entries);
         fileSystem.Run(full, true, (sftp, ct) => sftp.DeleteDirectoryAsync(full, ct));
     }
 

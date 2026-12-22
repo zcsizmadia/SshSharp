@@ -59,6 +59,88 @@ public class SftpFileSystemTests
         }
     }
 
+    // ---- hostile trees ----
+
+    private static void Recurse(SftpFileSystem fs, string how)
+    {
+        if (how == "delete")
+        {
+            fs.Directory.Delete(Home + "/d", recursive: true);
+        }
+        else
+        {
+            _ = fs.Directory.EnumerateFileSystemEntries(Home + "/d", "*", SearchOption.AllDirectories).Count();
+        }
+    }
+
+    [Test]
+    [Arguments("search")]
+    [Arguments("delete")]
+    public async Task ATreeWithoutEnd_IsStopped(string how)
+    {
+        // A hostile server can answer every listing with one more directory: each level takes stack and memory here.
+        await using var rig = await Rig.StartAsync(f =>
+        {
+            var path = Home;
+            for (var level = 0; level < 1100; level++)
+            {
+                path += "/d";
+                f.AddDirectory(path);
+            }
+        });
+        var error = await Assert.That(() => Recurse(rig.Fs, how)).Throws<IOException>();
+        await Assert.That(error!.Message).Contains("1024 levels");
+    }
+
+    [Test]
+    [Arguments("search", 6, false)]
+    [Arguments("delete", 6, false)]
+    [Arguments("search", 2, true)]
+    [Arguments("delete", 2, true)]
+    public async Task ListingsHeldAtOnce_ShareOneLimit(string how, int levels, bool fits)
+    {
+        await using var rig = await Rig.StartAsync(f =>
+        {
+            var path = Home + "/d";
+            for (var level = 0; level < levels; level++)
+            {
+                f.AddDirectory(path);
+                for (var i = 0; i < 10; i++)
+                {
+                    f.AddFile($"{path}/{i}{new string('n', 99)}", [1]);
+                }
+
+                path += "/d";
+            }
+        });
+        rig.Fs.MaxListingBytes = 16_000; // about 4.8 KB a level: three fit
+        if (fits)
+        {
+            Recurse(rig.Fs, how);
+            return;
+        }
+
+        await Assert.That(() => Recurse(rig.Fs, how)).Throws<IOException>();
+    }
+
+    [Test]
+    public async Task ListingsAlreadyDoneWith_DoNotCount()
+    {
+        await using var rig = await Rig.StartAsync(f =>
+        {
+            f.AddDirectory(Home + "/d");
+            for (var i = 0; i < 12; i++)
+            {
+                f.AddDirectory($"{Home}/d/{i}");
+                f.AddFile($"{Home}/d/{i}/{new string('n', 1000)}", [1]);
+            }
+        });
+        rig.Fs.MaxListingBytes = 8_000;
+        Recurse(rig.Fs, "search");
+        Recurse(rig.Fs, "delete");
+        await Assert.That(rig.Fs.Directory.Exists(Home + "/d")).IsFalse();
+    }
+
     // ---- Path ----
 
     [Test]

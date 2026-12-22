@@ -410,7 +410,8 @@ connection, but not read or change it: each host's key is verified end to end, b
   directory listing is bounded, and names that are not valid UTF-8 are decoded with replacement characters instead of failing.
 - A listing ends with an error after 1,000,000 entries or 1 GiB of names and paths, and leaves out names over 4,096 characters.
   A directory transfer, a recursive listing and a recursive delete share that 1 GiB among the listings they hold at once, since
-  a server could otherwise nest large directories. An upload with `SkipUnchanged` keeps only the listed names that exist locally.
+  a server could otherwise nest large directories. So does a recursive search or delete through `SftpFileSystem`
+  (`SshSharp.IO.Abstractions`), which also stops with an `IOException` more than 1,024 levels down. An upload with `SkipUnchanged` keeps only the listed names that exist locally.
 - Recursive downloads apply the same name checks as SCP (no `.`, `..`, separators, NUL, or Windows device names; `:` and `\`
   only matter on Windows) and keep every path inside the target directory. Uploads skip special files (FIFOs, sockets,
   devices).

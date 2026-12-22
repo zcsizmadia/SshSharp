@@ -42,24 +42,16 @@ internal static class Search
             throw new DirectoryNotFoundException($"Could not find a part of the path '{path}'.");
         }
 
-        return Walk(fileSystem, path, full, searchPattern, options, kind, 0);
+        return Walk(fileSystem, path, full, searchPattern, options, kind, new HeldListings(fileSystem), 0);
     }
 
-    private static IEnumerable<Entry> Walk(SftpFileSystem fileSystem, string display, string full, string pattern, EnumerationOptions options, Kind kind, int depth)
+    private static IEnumerable<Entry> Walk(SftpFileSystem fileSystem, string display, string full, string pattern, EnumerationOptions options, Kind kind,
+        HeldListings held, int depth)
     {
-        List<SftpFileInfo> listing;
+        List<HeldListings.Item> listing;
         try
         {
-            listing = fileSystem.Run(full, true, async (sftp, ct) =>
-            {
-                var entries = new List<SftpFileInfo>();
-                await foreach (var entry in sftp.ListDirectoryAsync(full, ct).ConfigureAwait(false))
-                {
-                    entries.Add(entry);
-                }
-
-                return entries;
-            }, retry: true);
+            listing = held.Read(full, depth);
         }
         catch (UnauthorizedAccessException) when (options.IgnoreInaccessible && depth > 0)
         {
@@ -98,12 +90,14 @@ internal static class Search
             // Links to directories are listed but not followed, so a link cannot loop the search.
             if (options.RecurseSubdirectories && attributes.IsDirectory && depth < options.MaxRecursionDepth)
             {
-                foreach (var nested in Walk(fileSystem, childDisplay, childFull, pattern, options, kind, depth + 1))
+                foreach (var nested in Walk(fileSystem, childDisplay, childFull, pattern, options, kind, held, depth + 1))
                 {
                     yield return nested;
                 }
             }
         }
+
+        held.Release(listing);
     }
 
     /// <summary>
