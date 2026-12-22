@@ -202,9 +202,11 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   it. As in OpenSSH master, in its next release ([d62150ded3](https://github.com/openssh/openssh-portable/commit/d62150ded3)), a
   line written without a port (`@revoked server.example <key>`) revokes the key for the host on every
   port, not only on 22, whether it is the plain key, a host certificate's certified key or its authority; a line with a port
-  (`[server.example]:2222`) applies to that port only. These lines are read from the user's and the global files (not from
-  `KnownHostsCommand` output, which is produced for the port), but not under `HostKeyAlias`, which is looked up on its own name.
-  `UpdateHostKeys` never learns a revoked key.
+  (`[server.example]:2222`) applies to that port only. These lines are read from the user's and the global files and from
+  `KnownHostsCommand`, but not under `HostKeyAlias`, which is looked up on its own name. For a port other than 22 the command is
+  also asked for the host without the port, as OpenSSH master does
+  ([17759bec1b](https://github.com/openssh/openssh-portable/commit/17759bec1b)); that answer can only revoke, never trust.
+  `UpdateHostKeys` never learns a revoked key, and `SshAgentDestination.Parse` leaves one out even when another line lists it.
 
 ### Compression
 

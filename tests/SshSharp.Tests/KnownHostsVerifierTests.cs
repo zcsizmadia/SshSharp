@@ -459,6 +459,77 @@ public sealed class KnownHostsVerifierTests : IDisposable
         await Assert.That(verdict.Reason).Contains("@revoked");
     }
 
+    /// <summary>A verifier with a KnownHostsCommand answering <paramref name="answer"/> (by port), and no files.</summary>
+    private static KnownHostsVerifier CommandVerifier(StrictHostKeyChecking policy, List<int> asked, Func<int, string> answer) => new([])
+    {
+        Policy = policy,
+        Command = (_, port, _, _, _, _) =>
+        {
+            asked.Add(port);
+            return Task.FromResult(KnownHostsFile.Parse(answer(port)));
+        },
+    };
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ARevokedLineWithoutAPort_FromKnownHostsCommand_RefusesTheKey(bool onlyWhenAskedWithoutThePort)
+    {
+        // As OpenSSH master: on another port the command is also asked for the host without it, to find revoked keys. A command that
+        // prints everything it knows shows the line the first time.
+        var key = Ed25519Key();
+        var trusted = Line("[server.example]:2222", key);
+        var revoked = Line("server.example", key, "@revoked ");
+        foreach (var policy in new[] { StrictHostKeyChecking.Yes, StrictHostKeyChecking.No })
+        {
+            var verifier = CommandVerifier(policy, [], port => onlyWhenAskedWithoutThePort ? port == 22 ? revoked : trusted : port == 22 ? "" : trusted + revoked);
+            var verdict = await verifier.VerifyAsync(Context(key, port: 2222), default);
+            await Assert.That(verdict.IsAccepted).IsFalse().Because($"policy {policy}");
+            await Assert.That(verdict.Reason).Contains("@revoked");
+        }
+    }
+
+    [Test]
+    [Arguments(true, "authority")]
+    [Arguments(true, "key")]
+    [Arguments(false, "authority")]
+    [Arguments(false, "key")]
+    public async Task ARevokedLineWithoutAPort_FromKnownHostsCommand_RefusesAHostCertificate(bool onlyWhenAskedWithoutThePort, string what)
+    {
+        using var hostKey = SshPrivateKey.Generate(SshKeyType.Ed25519);
+        using var authority = SshPrivateKey.Generate(SshKeyType.Ed25519);
+        var certificate = SshCertificate.FromBlob(Keys.TestKeys.Certificate(authority, hostKey.PublicKey.ToArray(), SshCertificateType.Host, ["server.example"]));
+        var presented = new SshHostKey(certificate.Algorithm, hostKey.KeyType, hostKey.Fingerprint, hostKey.PublicKey, 256) { Certificate = certificate };
+        var trust = $"@cert-authority [server.example]:2222 {authority.ToAuthorizedKeysLine()}\n";
+        var revoked = $"@revoked server.example {(what == "authority" ? authority : hostKey).ToAuthorizedKeysLine()}\n";
+
+        var verdict = await CommandVerifier(StrictHostKeyChecking.Yes, [], port => onlyWhenAskedWithoutThePort ? port == 22 ? revoked : trust : port == 22 ? "" : trust + revoked)
+            .VerifyAsync(Context(presented, port: 2222), default);
+        await Assert.That(verdict.IsAccepted).IsFalse();
+        await Assert.That(verdict.Reason).Contains($"{what} is marked @revoked");
+    }
+
+    [Test]
+    public async Task KnownHostsCommand_TrustsNothingWithoutThePort_AndIsAskedOnceOnPort22AndForAnAlias()
+    {
+        // The second answer is only for revocations: a key trusted on port 22 is not trusted on another port.
+        var key = Ed25519Key();
+        var asked = new List<int>();
+        var trusted = Line("server.example", key);
+        await Assert.That((await CommandVerifier(StrictHostKeyChecking.Yes, asked, port => port == 22 ? trusted : "")
+            .VerifyAsync(Context(key, port: 2222), default)).IsAccepted).IsFalse();
+        await Assert.That(asked).Contains(22);
+
+        asked.Clear();
+        await Assert.That((await CommandVerifier(StrictHostKeyChecking.Yes, asked, _ => trusted).VerifyAsync(Context(key), default)).IsAccepted).IsTrue();
+        await Assert.That(asked.Count).IsEqualTo(1);
+
+        asked.Clear();
+        await Assert.That((await CommandVerifier(StrictHostKeyChecking.Yes, asked, _ => Line("box", key))
+            .VerifyAsync(Context(key, port: 2222, alias: "box"), default)).IsAccepted).IsTrue();
+        await Assert.That(asked.Count).IsEqualTo(1);
+    }
+
     [Test]
     public async Task ARevokedLineForAnotherPort_OrAnotherHost_DoesNotApply_NorDoesTheHostsLineUnderAnAlias()
     {

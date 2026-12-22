@@ -93,7 +93,7 @@ The `SshClientOptions` lists take an `SshAlgorithmList` in the same `+`, `-`, `^
 | `UpdateHostKeys` | `UpdateHostKeys` | Yes; `ask` uses `ConfirmHostKeyUpdate`. |
 | `HostKeyAlias` | `HostKeyAlias` | Yes. |
 | `RevokedHostKeys` | `RevokedHostKeys` | Yes: key lists and OpenSSH KRLs. In a key list, certificate lines of types SshSharp never accepts (DSA) are skipped, and a malformed certificate of an accepted type refuses the list (see [Host keys](../host-keys.md)). |
-| `KnownHostsCommand` | `KnownHostsCommand` | Only with `AllowKnownHostsCommand = true`; otherwise the connection fails (unless `HostKeyVerifier` is given). |
+| `KnownHostsCommand` | `KnownHostsCommand` | Only with `AllowKnownHostsCommand = true`; otherwise the connection fails (unless `HostKeyVerifier` is given). For a port other than 22 it also runs with `%H` without the port, to find `@revoked` keys. |
 
 ## Authentication
 

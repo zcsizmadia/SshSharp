@@ -23,7 +23,7 @@ directive by directive, see [ssh_config directives](ssh-config.md).
 | Critical options and extensions out of lexical order, or listed twice | Differs (1.3) | Refused as malformed, as draft-ietf-sshm-cert requires; OpenSSH writes them sorted but does not check the order when it reads them |
 | A changed key accepted under `StrictHostKeyChecking no` gets no password, agent, delegated Kerberos ticket or port forwarding | Same (1.2; the ticket since 1.3.1) | [A changed key under `No`](../how-to/verify-host-keys.md#a-changed-key-under-no) |
 | `UpdateHostKeys` (`hostkeys-00@openssh.com`, `hostkeys-prove-00@openssh.com`), and the cases where it leaves `known_hosts` alone | Same | The cases follow OpenSSH 9.2p1 (1.2); a second announcement fails the connection |
-| `RevokedHostKeys` (KRLs and key lists), `KnownHostsCommand` | Same | |
+| `RevokedHostKeys` (KRLs and key lists), `KnownHostsCommand` | Same | For a port other than 22, `KnownHostsCommand` also runs for the host without the port, to find `@revoked` keys (1.3.1), as in OpenSSH master ([17759bec1b](https://github.com/openssh/openssh-portable/commit/17759bec1b)) |
 | `CheckHostIP` | Not supported | Parsed, with no effect |
 | `VerifyHostKeyDNS` (SSHFP records) | Differs | Decided against ([Design notes](../design.md)) |
 

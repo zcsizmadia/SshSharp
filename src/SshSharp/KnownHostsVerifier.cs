@@ -212,13 +212,13 @@ public sealed class KnownHostsVerifier : SshHostKeyVerifier
         port == 22 ? null : file.Find(name, 22).FirstOrDefault(e => e.Marker == KnownHostsMarker.Revoked && revokes(e.PublicKey));
 
     /// <summary>
-    /// <see cref="RevokedWithoutPort"/> over the user's and the global files. Like ssh, not over the KnownHostsCommand output, which is
-    /// produced for this host and port.
+    /// <see cref="RevokedWithoutPort"/> over the user's and the global files, and over what the KnownHostsCommand prints when it is asked
+    /// for the host without the port, as OpenSSH master asks it. Nothing else in that answer counts: it is not about this port.
     /// </summary>
-    private async ValueTask<KnownHostsEntry?> RevokedWithoutPortAsync(string name, int port, Func<ReadOnlyMemory<byte>, bool> revokes,
-        CancellationToken cancellationToken)
+    private async ValueTask<KnownHostsEntry?> RevokedWithoutPortAsync(string name, int port, SshHostKey key, bool asCertificate,
+        Func<ReadOnlyMemory<byte>, bool> revokes, CancellationToken cancellationToken)
     {
-        // Stryker disable once Block : RevokedWithoutPort finds nothing on port 22 either; this only saves reading the files
+        // Stryker disable once Block : RevokedWithoutPort finds nothing on port 22 either; this only saves reading the files and a command
         if (port == 22)
         {
             return null;
@@ -232,7 +232,9 @@ public sealed class KnownHostsVerifier : SshHostKeyVerifier
             }
         }
 
-        return null;
+        return Command is { } command
+            ? RevokedWithoutPort(await command(name, 22, "HOSTNAME", key, asCertificate, cancellationToken).ConfigureAwait(false), name, port, revokes)
+            : null;
     }
 
     /// <summary>
@@ -434,10 +436,12 @@ public sealed class KnownHostsVerifier : SshHostKeyVerifier
                     break;
             }
 
+            // A command that prints more than it was asked for: its lines without a port revoke here as they do in a file.
+            revoked |= RevokedWithoutPort(file, name, port, k => k.Span.SequenceEqual(key.PublicKey.Span)) is not null;
             knownTypes.AddRange(file.Find(name, port).Where(e => e.Marker == KnownHostsMarker.None).Select(e => e.KeyType));
         }
 
-        revoked = revoked || await RevokedWithoutPortAsync(name, port, k => k.Span.SequenceEqual(key.PublicKey.Span), cancellationToken).ConfigureAwait(false) is not null;
+        revoked = revoked || await RevokedWithoutPortAsync(name, port, key, asCertificate: false, k => k.Span.SequenceEqual(key.PublicKey.Span), cancellationToken).ConfigureAwait(false) is not null;
         if (revoked)
         {
             return SshHostKeyVerdict.Reject($"The host key {key.Fingerprint} is marked @revoked in known_hosts.");
@@ -493,25 +497,32 @@ public sealed class KnownHostsVerifier : SshHostKeyVerifier
     private async ValueTask<(SshHostKeyVerdict? Verdict, string? Problem)> VerifyCertificateAsync(SshCertificate certificate, SshHostKeyContext context,
         string name, int port, CancellationToken cancellationToken)
     {
-        if (await RevokedWithoutPortAsync(name, port,
-            k => k.Span.SequenceEqual(certificate.AuthorityKey.Span) || k.Span.SequenceEqual(certificate.PublicKey.Span), cancellationToken).ConfigureAwait(false) is { } revokedEverywhere)
+        bool Involved(ReadOnlyMemory<byte> k) => k.Span.SequenceEqual(certificate.AuthorityKey.Span) || k.Span.SequenceEqual(certificate.PublicKey.Span);
+        (SshHostKeyVerdict?, string?) Revoked(KnownHostsEntry entry) => (SshHostKeyVerdict.Reject(
+            $"The host certificate's {(entry.PublicKey.Span.SequenceEqual(certificate.AuthorityKey.Span) ? "authority" : "key")} is marked @revoked in known_hosts."), null);
+
+        if (await RevokedWithoutPortAsync(name, port, context.HostKey, asCertificate: true, Involved, cancellationToken).ConfigureAwait(false) is { } revokedEverywhere)
         {
-            var isAuthority = revokedEverywhere.PublicKey.Span.SequenceEqual(certificate.AuthorityKey.Span);
-            return (SshHostKeyVerdict.Reject($"The host certificate's {(isAuthority ? "authority" : "key")} is marked @revoked in known_hosts."), null);
+            return Revoked(revokedEverywhere);
         }
 
         var trusted = false;
         await foreach (var file in SourcesAsync(name, port, "HOSTNAME", context.HostKey, asCertificate: true, cancellationToken).ConfigureAwait(false))
         {
+            // A command that prints more than it was asked for: its lines without a port revoke here as they do in a file.
+            if (RevokedWithoutPort(file, name, port, Involved) is { } withoutPort)
+            {
+                return Revoked(withoutPort);
+            }
+
             foreach (var entry in file.Find(name, port))
             {
-                var isAuthority = entry.PublicKey.Span.SequenceEqual(certificate.AuthorityKey.Span);
-                if (entry.Marker == KnownHostsMarker.Revoked && (isAuthority || entry.PublicKey.Span.SequenceEqual(certificate.PublicKey.Span)))
+                if (entry.Marker == KnownHostsMarker.Revoked && Involved(entry.PublicKey))
                 {
-                    return (SshHostKeyVerdict.Reject($"The host certificate's {(isAuthority ? "authority" : "key")} is marked @revoked in known_hosts."), null);
+                    return Revoked(entry);
                 }
 
-                trusted |= entry.Marker == KnownHostsMarker.CertAuthority && isAuthority;
+                trusted |= entry.Marker == KnownHostsMarker.CertAuthority && entry.PublicKey.Span.SequenceEqual(certificate.AuthorityKey.Span);
             }
         }
 
