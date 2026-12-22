@@ -69,7 +69,9 @@ release@example.com     valid-after="20260101",valid-before="20271231Z" ecdsa-sh
 - **Principals** are a comma-separated pattern list (`*`, `?`, `!` excludes) and are case-sensitive.
 - **`namespaces="..."`** limits the namespaces the key may sign for (patterns, too).
 - **`cert-authority`** makes the key a certificate authority. A signature by any *user* certificate it issued is accepted for
-  a principal named in the certificate, while the certificate is valid and if the line's principals allow it.
+  a principal named in the certificate, while the certificate is valid and if the line's principals allow it. A certificate
+  with a critical option (`force-command`, `source-address` or any other) is refused: its authority restricted what it is for,
+  and a signature cannot show that the restriction was kept.
 - **`valid-after`** and **`valid-before`** bound when the key is accepted: `YYYYMMDD`, `YYYYMMDDHHMM` or `YYYYMMDDHHMMSS`,
   in local time, or UTC with a trailing `Z`. Checks use the current time unless `time:` is given.
 

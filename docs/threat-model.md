@@ -462,7 +462,8 @@ connection, but not read or change it: each host's key is verified end to end, b
 - A signature is accepted only for its exact namespace, with SHA-256 or SHA-512, and never with SHA-1 RSA (`ssh-rsa`).
 - An allowed-signers file is parsed strictly, as `ssh-keygen` does: an unknown or repeated option rejects the whole file
   rather than silently dropping a restriction. A `cert-authority` line accepts only user certificates it issued, within their
-  validity, for a principal the certificate names and the line allows.
+  validity, for a principal the certificate names and the line allows, and without critical options: a certificate its authority
+  restricted (`force-command`, `source-address`) cannot sign files or commits.
 
 ### Certificates the application checks or issues
 
