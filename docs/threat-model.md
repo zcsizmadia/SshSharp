@@ -1,7 +1,7 @@
 # Threat model
 
 SshSharp is an SSH **client** library. This page lists who and what it trusts, and what it does about the rest.
-It is reviewed before each release; the last review covered everything up to 1.3.0. Up to 1.0.0 that included SFTP and its
+It is reviewed before each release; the last review covered everything up to 1.3.1. Up to 1.0.0 that included SFTP and its
 adapters, proxies, remote dynamic and Unix-socket forwarding, destination-constrained agent keys, SSH signatures, sntrup761,
 Kerberos (`gssapi-with-mic`), adding keys to the agent and Pageant, revoked host keys (KRLs), `ping@openssh.com`, channel idle
 timeouts (`ChannelTimeout`), segmented SFTP downloads, keys held elsewhere (`SshKeySigner`), SFTP `Preserve` with permissions,
@@ -20,7 +20,11 @@ one host key announcement per connection, `Preserve` uploads that do not follow 
 `StaggeredConnectDelay`, and killing a command's process tree. The 1.3.0 review added: channels and global requests the
 application opens (`OpenChannelAsync`, `SendGlobalRequestAsync`), how SCP writes remote paths on the server's command line
 (`SshScpOptions.PathQuoting`), the per-connection limit on log entries a server can trigger, the 256-principal limit and option
-order of certificates, and hard links through the `SshSharp.IO.Abstractions` adapter.
+order of certificates, and hard links through the `SshSharp.IO.Abstractions` adapter. The 1.3.1 review compared the client with
+OpenSSH's changes after 10.6p2 and added: the name of a downloaded SCP file or directory, critical options of certificates that sign
+files, the memory listings and `EXT_INFO` can take, Kerberos delegation after a changed key, the agent `ForwardAgent` names, host and
+user names in commands, `@revoked` lines from `KnownHostsCommand`, failed session bindings, permissions during `Preserve` transfers,
+keys the agent already holds, mistyped `RemoteForward` lines, and certificate option names in messages.
 
 ## Trusted
 
