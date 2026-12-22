@@ -67,7 +67,7 @@ error code (`Could not reach the SSH agent (socket error ConnectionRefused).`).
 
 Some entries are triggered by the server's side and can repeat as fast as it sends: a message the client does not implement
 (event id 14), a remote-forwarded connection that cannot be made (28) or that a remote dynamic forwarding refuses (32), and a
-forwarded agent request `ForwardAgentFilter` refuses (45). Each connection writes at most 8 of them a minute at their own level;
+forwarded agent request `ForwardAgentFilter` refuses (45) or throws for (46). Each connection writes at most 8 of them a minute at their own level;
 the rest go to Debug, and when the minute ends one entry (event id 63) says how many did:
 
 ```text

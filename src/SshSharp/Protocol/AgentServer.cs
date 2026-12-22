@@ -354,7 +354,9 @@ internal sealed class AgentServer
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // The filter is the application's code; whatever it throws, the request is refused and the channel carries on.
-            SshLog.AgentFilterFailed(_logger, ex.GetType().Name);
+            var level = PeerLog?.Admit(LogLevel.Warning) ?? LogLevel.Warning;
+            var type = ex.GetType().Name;
+            SshLog.AgentFilterFailed(_logger, level, type);
             return false;
         }
 
