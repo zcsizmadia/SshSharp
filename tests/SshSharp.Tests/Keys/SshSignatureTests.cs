@@ -417,6 +417,27 @@ public class SshSignatureTests
     }
 
     [Test]
+    public async Task AllowedSigners_IgnoreCertificatePrincipalsThatReadAsSeveralOrAsAPattern()
+    {
+        // A principal with a comma reads as several to whoever splits the answer as ssh-keygen -Y find-principals prints it, and one
+        // with a wildcard as a pattern: a line allowing *@example.com must not vouch for x@other.example through either.
+        using var authority = Generate(SshKeyType.Ed25519, 0);
+        using var key = Generate(SshKeyType.EcdsaNistp256, 0);
+        var signers = SshAllowedSigners.Parse($"*@example.com cert-authority {KeyText(authority)}\n");
+        string[] odd = ["x@other.example,alice@example.com", "*@example.com", "dev?@example.com"];
+        var blob = TestKeys.Certificate(authority, key.PublicKey.ToArray(), SshCertificateType.User, [.. odd, "dev@example.com"]);
+        using var certified = key.WithCertificate(SshCertificate.Parse(TestKeys.CertificateLine(blob)));
+        var signature = await SshSignature.SignAsync(certified, Message, "git");
+
+        await Assert.That(signers.FindPrincipals(signature)).IsEquivalentTo(["dev@example.com"]);
+        await Assert.That(signers.Verify(signature, "dev@example.com", Message, "git")).IsTrue();
+        foreach (var principal in odd)
+        {
+            await Assert.That(signers.Verify(signature, principal, Message, "git")).IsFalse();
+        }
+    }
+
+    [Test]
     [Arguments("force-command", "/usr/bin/backup")]
     [Arguments("source-address", "192.0.2.0/24")]
     [Arguments("verify-required", "")] // for FIDO keys, whose signatures SshSharp does not verify

@@ -112,7 +112,7 @@ public sealed class SshAllowedSigners
 
             List<string> found = entry.CertificateAuthority
                 ? UsableCertificate(signature, entry, at) is { } certificate
-                    ? [.. certificate.Principals.Where(p => Glob.IsMatchList(entry.Principals, p, ignoreCase: false)).Distinct(StringComparer.Ordinal)]
+                    ? [.. certificate.Principals.Where(p => IsPlainPrincipal(p) && Glob.IsMatchList(entry.Principals, p, ignoreCase: false)).Distinct(StringComparer.Ordinal)]
                     : []
                 : signature.PublicKey.Span.SequenceEqual(entry.Key)
                     ? [.. entry.Principals.Split(',', StringSplitOptions.RemoveEmptyEntries)]
@@ -126,6 +126,13 @@ public sealed class SshAllowedSigners
         return [];
     }
 
+    /// <summary>
+    /// Whether a certificate principal can stand for one name. A comma reads as several principals to whoever splits the answer as
+    /// <c>ssh-keygen -Y find-principals</c> prints it, and a wildcard as a pattern; the line's patterns match either as written (<c>*</c>
+    /// matches a comma too), so a line allowing <c>*@example.com</c> would vouch for a name it does not allow. Such principals are ignored.
+    /// </summary>
+    private static bool IsPlainPrincipal(string principal) => principal.AsSpan().IndexOfAny(",*?") < 0;
+
     private bool IsAllowed(SshSignature signature, string principal, string @namespace, DateTimeOffset at)
     {
         foreach (var entry in _entries)
@@ -137,7 +144,7 @@ public sealed class SshAllowedSigners
             }
 
             if (entry.CertificateAuthority
-                ? UsableCertificate(signature, entry, at) is { } certificate && certificate.Principals.Contains(principal, StringComparer.Ordinal)
+                ? IsPlainPrincipal(principal) && UsableCertificate(signature, entry, at) is { } certificate && certificate.Principals.Contains(principal, StringComparer.Ordinal)
                 : signature.PublicKey.Span.SequenceEqual(entry.Key))
             {
                 return true;
