@@ -509,6 +509,96 @@ public class KnownHostsFileTests
     }
 
     /// <summary>
+    /// The file is written private from the start: a new known_hosts keeps the mode it was written with (0600, as ssh-keygen leaves a
+    /// rewritten one), and a missing directory is made 0700, as ssh makes ~/.ssh.
+    /// </summary>
+    [Test]
+    [Arguments("save")]
+    [Arguments("save-async")]
+    [Arguments("append")]
+    public async Task Writing_CreatesAPrivateDirectoryAndFile(string how)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Skip.Test("Windows has no Unix file modes.");
+            return;
+        }
+
+        var root = Directory.CreateTempSubdirectory("kh").FullName;
+        var dir = Path.Combine(root, ".ssh");
+        var path = Path.Combine(dir, "known_hosts");
+        try
+        {
+            var file = new KnownHostsFile();
+            file.Add("example.com", 22, "ssh-ed25519", KeyA);
+            switch (how)
+            {
+                case "save":
+                    file.Save(path);
+                    break;
+                case "save-async":
+                    await file.SaveAsync(path);
+                    break;
+                default:
+                    await KnownHostsFile.AppendAsync(path, "example.com", 22, "ssh-ed25519", KeyA);
+                    break;
+            }
+
+            await Assert.That(File.GetUnixFileMode(dir)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            if (how != "append")
+            {
+                await Assert.That(File.GetUnixFileMode(path)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>A known_hosts that is a symbolic link (into a dotfiles repository, say) stays a link: the file it points to is rewritten.</summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Save_ThroughASymbolicLink_RewritesItsTarget(bool async)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Skip.Test("Creating a symbolic link needs a privilege on Windows.");
+            return;
+        }
+
+        var root = Directory.CreateTempSubdirectory("kh").FullName;
+        var target = Path.Combine(root, "dotfiles", "known_hosts");
+        var link = Path.Combine(root, ".ssh", "known_hosts");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+            await File.WriteAllTextAsync(target, "");
+            File.CreateSymbolicLink(link, target);
+            var file = new KnownHostsFile();
+            file.Add("example.com", 22, "ssh-ed25519", KeyA);
+            if (async)
+            {
+                await file.SaveAsync(link);
+            }
+            else
+            {
+                file.Save(link);
+            }
+
+            await Assert.That(new FileInfo(link).LinkTarget).IsEqualTo(target);
+            await Assert.That(KnownHostsFile.Load(target).Check("example.com", 22, "ssh-ed25519", KeyA)).IsEqualTo(KnownHostsCheckResult.Match);
+            await Assert.That(Directory.GetFiles(Path.GetDirectoryName(link)!)).IsEquivalentTo(new[] { link }); // no temporary file left
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// The comment of a line with a marker is split off after the marker, but keeps what follows the separators, as on a line
     /// without one: a vertical tab is not a separator.
     /// </summary>
