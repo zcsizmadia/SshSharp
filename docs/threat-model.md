@@ -625,6 +625,9 @@ connection, but not read or change it: each host's key is verified end to end, b
 `ssh_config` can run local commands (`Match exec`, `ProxyCommand`, `KnownHostsCommand`), as in OpenSSH.
 
 - `Match exec` runs nothing unless the application opts in with an exec runner.
+- `Match exec` runs only while the criteria before it on the line hold, as in OpenSSH. A criterion the library cannot evaluate
+  (`version`, or `sessiontype` and `command` when the caller has not described the session) ends the line there, so a later `exec`
+  does not run.
 - `ProxyCommand` runs by default, as with `ssh`. Applications that load configurations they do not control can turn it off
   with `SshConfigConnectOptions.AllowProxyCommand = false`.
 - Host and user names from the caller, which may be untrusted input, go into those commands (`%h`, `%n`, `%r`). Names with shell

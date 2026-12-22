@@ -251,7 +251,10 @@ internal sealed class SshConfigResolver(IReadOnlyList<SshConfigDocument> documen
                         throw new FormatException($"Match criterion '{name}' needs an argument.");
                     }
 
+                    // False from here on, as well, so that a later exec does not run: ssh runs exec only while the criteria before it
+                    // hold. Final and canonical are still noticed after it.
                     unsupported = true;
+                    result = false;
                     continue;
                 default:
                     throw new FormatException($"Unsupported Match criterion '{token}'.");
