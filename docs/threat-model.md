@@ -28,7 +28,9 @@ keys the agent already holds, mistyped `RemoteForward` lines, and certificate op
 `RequirePostQuantum` (on every jump host and at rekeying), sessions started as `ssh_config` says (`SendEnv` only for the variables
 the application passes, `SetEnv`, `RequestTTY`, `RemoteCommand`), agent keys SshSharp offers without reading them (the ML-DSA hybrids
 and FIDO P-384 keys), special files as upload sources, a `CLOSE` the server refuses after an upload, `CHANNEL_OPEN_FAILURE` for
-a channel already open, and the rate limit on log entries for refused agent requests.
+a channel already open, the rate limit on log entries for refused agent requests, `Match` criteria that cannot be evaluated,
+the modes `known_hosts` and `~/.ssh` are written with, NULs in revoked-key lists, KRL authorities that are certificates, and
+certificate principals in allowed-signers checks.
 
 ## Trusted
 
