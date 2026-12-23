@@ -34,6 +34,9 @@ await client.UploadDirectoryAsync("site", "/var/www/site", new SshScpOptions { P
 await client.DownloadDirectoryAsync("/var/log/app", "logs");
 ```
 
+Only regular files are sent, as `scp` sends them. `UploadFileAsync` throws an `IOException` for a FIFO, socket or device file (or a
+link to one), and `UploadDirectoryAsync` skips them: opening a FIFO would wait for a writer, which no cancellation can stop.
+
 ## Options and progress
 
 ```csharp

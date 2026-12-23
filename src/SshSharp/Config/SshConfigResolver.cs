@@ -158,7 +158,9 @@ internal sealed class SshConfigResolver(IReadOnlyList<SshConfigDocument> documen
         }
         else if (!_values.ContainsKey(key))
         {
+            // A command is the rest of the line, as ssh keeps it: its own quoting is the shell's to read.
             _values[key] = key.Equals("proxycommand", StringComparison.OrdinalIgnoreCase) || key.Equals("knownhostscommand", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("remotecommand", StringComparison.OrdinalIgnoreCase)
                 ? [directive.RawValue]
                 : [.. directive.Arguments];
         }

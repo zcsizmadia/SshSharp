@@ -434,8 +434,8 @@ connection, but not read or change it: each host's key is verified end to end, b
   a server could otherwise nest large directories. So does a recursive search or delete through `SftpFileSystem`
   (`SshSharp.IO.Abstractions`), which also stops with an `IOException` more than 1,024 levels down. An upload with `SkipUnchanged` keeps only the listed names that exist locally.
 - Recursive downloads apply the same name checks as SCP (no `.`, `..`, separators, NUL, or Windows device names; `:` and `\`
-  only matter on Windows) and keep every path inside the target directory. Uploads skip special files (FIFOs, sockets,
-  devices).
+  only matter on Windows) and keep every path inside the target directory. Directory uploads skip special files (FIFOs,
+  sockets, devices), and single-file uploads refuse them, over SFTP and SCP alike.
 - With `Preserve`, a download applies the server's permission bits (read, write and execute for owner, group and others; never
   set-id or sticky) where this machine has Unix modes, without the local umask, as `sftp -p` does: a server can make what it sends
   world-writable. A directory's mode is applied after its contents, and a name listed twice is fetched once.
@@ -618,6 +618,11 @@ connection, but not read or change it: each host's key is verified end to end, b
   host name) or white space before a `-` (in a user name) are refused. A `%` in the caller's host name is never expanded: only
   `HostName` has tokens. A CNAME target or a `HostCanonicalizer` answer that is no plain host name is not used. Names written in
   the configuration are trusted as written.
+- `SendEnv` copies local environment variables to the server, where a broad pattern (`SendEnv *`) would send tokens and
+  passwords kept in the environment. `SshSessionOptions.FromConfig` sends none unless the application passes the variables it may
+  pick from, so the configuration alone never reads the process environment. `SetEnv` values come from the configuration and are
+  sent as written. Both go to the destination only, in the sessions the application starts. `RemoteCommand` runs on the server,
+  never locally; its tokens are expanded with the same checked names as the local commands.
 - The password, keyboard-interactive answers and keys given in `SshConfigConnectOptions` (`Password`, `KeyboardInteractive`,
   `PrivateKeys`) go to the destination only: a `ProxyJump` hop, perhaps run by someone else, is never offered them, and logs in
   with its own configuration's identity files and the agent. The same holds for `PasswordProvider` and `ChangePassword`: they are

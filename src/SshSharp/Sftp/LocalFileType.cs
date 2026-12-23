@@ -18,7 +18,10 @@ internal static class LocalFileType
     private static int s_unavailable;
 
     /// <summary>False only for a FIFO, socket or device file; true otherwise, and whenever the type cannot be told (Windows has no FIFOs or device files in a directory tree).</summary>
-    public static bool IsRegularFile(string path)
+    /// <param name="path">The path.</param>
+    /// <param name="followLinks">Whether a symbolic link is judged by its target (stat) rather than as itself (lstat): a single file
+    /// opened by its path is reached through a link, while a directory walk sees the link as an entry.</param>
+    public static bool IsRegularFile(string path, bool followLinks = false)
     {
         if (OperatingSystem.IsWindows() || Volatile.Read(ref s_unavailable) != 0)
         {
@@ -29,7 +32,7 @@ internal static class LocalFileType
         {
             // struct FileStatus { int32 Flags; int32 Mode; ... }: a generous buffer, since only Mode is read.
             var status = new byte[256];
-            if (LStat(path, status) != 0)
+            if ((followLinks ? Stat(path, status) : LStat(path, status)) != 0)
             {
                 return true; // gone or unreadable: the upload reports the real error when it opens the file
             }
@@ -49,5 +52,23 @@ internal static class LocalFileType
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static extern int LStat(byte[] utf8PathWithNul, [Out] byte[] status);
 
+    [DllImport("libSystem.Native", EntryPoint = "SystemNative_Stat")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static extern int Stat(byte[] utf8PathWithNul, [Out] byte[] status);
+
     private static int LStat(string path, byte[] status) => LStat([.. System.Text.Encoding.UTF8.GetBytes(path), 0], status);
+
+    private static int Stat(string path, byte[] status) => Stat([.. System.Text.Encoding.UTF8.GetBytes(path), 0], status);
+
+    /// <summary>
+    /// Throws when <paramref name="path"/> (or what a link there leads to) is a FIFO, socket or device file, as scp and sftp refuse one: a
+    /// FIFO's open blocks until a writer comes, which no cancellation reaches, and its size says nothing of what it will give.
+    /// </summary>
+    public static void ThrowUnlessRegularFile(string path)
+    {
+        if (!IsRegularFile(path, followLinks: true))
+        {
+            throw new IOException($"'{path}' is not a regular file.");
+        }
+    }
 }

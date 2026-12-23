@@ -85,6 +85,7 @@ The four packages share one version: `SshSharp` (the client), `SshSharp.Extensio
 | Shells and terminals | An interactive shell with a pseudo-terminal, window resizing and terminal modes | `StartShellAsync`, `SshTerminalOptions`, `ResizeTerminalAsync` | [Interactive shells](how-to/interactive-shell.md) |
 | `expect`-style scripting | Wait for prompts and patterns, send lines | <xref:SshSharp.SshExpect> | [Interactive shells](how-to/interactive-shell.md) |
 | Environment variables | `env` requests for a session | `SshSessionOptions.Environment`; `SetEnv`, `SendEnv` | [Commands and shells](sessions.md) |
+| Sessions from ssh_config | `RequestTTY`, `SetEnv`, `SendEnv` (opt-in) and `RemoteCommand` applied as `ssh` applies them <span class="badge text-bg-primary">1.4</span> | `SshSessionOptions.FromConfig`, `SshHostConfig.RemoteCommand` | [Use ssh_config](how-to/ssh-config-and-known-hosts.md#start-sessions-as-the-configuration-says) |
 | Signals and BREAK | Any signal, including extension signals; BREAK for serial consoles (RFC 4335) | `SendSignalAsync`, `SendBreakAsync` | [Commands and shells](sessions.md) |
 | Subsystems | Any subsystem, as `ssh -s` (for example `netconf`) | `StartSubsystemAsync` | [Commands and shells](sessions.md) |
 | Channel idle timeouts | Closes idle channels by type, as OpenSSH 9.2+ | `ChannelTimeouts`; `ChannelTimeout` | [Directives](reference/ssh-config.md) |

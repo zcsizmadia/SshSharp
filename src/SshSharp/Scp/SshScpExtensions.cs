@@ -1,4 +1,5 @@
 using System.Globalization;
+using SshSharp.Sftp;
 
 namespace SshSharp.Scp;
 
@@ -22,6 +23,7 @@ public static class SshScpExtensions
         ArgumentException.ThrowIfNullOrEmpty(remotePath);
         ArgumentException.ThrowIfNullOrEmpty(localPath);
         options ??= new SshScpOptions();
+        LocalFileType.ThrowUnlessRegularFile(localPath);
         var file = new FileInfo(localPath);
         await using var source = file.OpenRead();
         await using var scp = await ScpChannel.StartAsync(client, options, "-t", remotePath, cancellationToken).ConfigureAwait(false);
@@ -92,7 +94,8 @@ public static class SshScpExtensions
 
         await scp.SendLineAsync($"D{Octal((int)options.DirectoryMode)} 0 {CheckName(directory.Name)}", cancellationToken).ConfigureAwait(false);
         await scp.ReadAckAsync(cancellationToken).ConfigureAwait(false);
-        foreach (var file in directory.EnumerateFiles().OrderBy(f => f.Name, StringComparer.Ordinal))
+        // FIFOs, sockets and device files are skipped, as an SFTP directory upload skips them (scp reports each and goes on).
+        foreach (var file in directory.EnumerateFiles().Where(f => LocalFileType.IsRegularFile(f.FullName, followLinks: true)).OrderBy(f => f.Name, StringComparer.Ordinal))
         {
             await using var source = file.OpenRead();
             await SendFileAsync(scp, file.Name, source, file.Length, FileModeOf(file, options), Times(file), $"{relative}/{file.Name}", options, cancellationToken).ConfigureAwait(false);
