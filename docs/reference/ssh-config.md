@@ -127,16 +127,18 @@ Applied only with `SshConfigConnectOptions.StartForwardings = true`, since they 
 | `ExitOnForwardFailure` | `ExitOnForwardFailure` | A forwarding that cannot start fails the connection. |
 | `ClearAllForwardings` | (in `Options`) | Starts none. |
 
-## Resolved but not applied
+## Sessions
 
-These describe sessions, which your code starts; read them from `SshHostConfig` and pass them in `SshSessionOptions` if you want
-`ssh`'s behavior:
+These describe sessions, which your code starts, so connecting does not apply them. `SshSessionOptions.FromConfig(host, interactive)`
+builds a session's options from them as `ssh` would (see
+[Start sessions as the configuration says](../how-to/ssh-config-and-known-hosts.md#start-sessions-as-the-configuration-says)):
 
-| Directive | Property |
-|---|---|
-| `SendEnv` | `SendEnv` |
-| `SetEnv` | `SetEnv` |
-| `RequestTTY` | `RequestTty` |
+| Directive | Property | Applied by `SshSessionOptions.FromConfig` |
+|---|---|---|
+| `RequestTTY` | `RequestTty` | Yes: `yes` and `force` request a pseudo-terminal, `no` none, `auto` one for an `interactive` session. |
+| `SetEnv` | `SetEnv` | Yes: as `env` requests (the server keeps those its `AcceptEnv` allows). |
+| `SendEnv` | `SendEnv` | Only from the variables the caller passes (`sendEnvironmentFrom`), never from the process environment by itself: a broad pattern would send secrets. Case-sensitive, as in `ssh`; `-pattern` removes names. |
+| `RemoteCommand` | `RemoteCommand` | No: the command, its tokens expanded (null for `none`), for `StartCommandAsync` or `RunCommandAsync` in place of a shell. <span class="badge text-bg-primary">1.4</span> |
 
 ## Directives and typed options
 
@@ -199,8 +201,9 @@ A dash means there is no typed equivalent. The "Applied" tables above say how ea
 | `StreamLocalBindMask` | `ForwardLocalUnixSocketAsync` with a `UnixFileMode socketMode` | `StartForwardings` | - |
 | `StreamLocalBindUnlink` | - (remove a stale socket file before `ForwardLocalUnixSocketAsync`) | `StartForwardings` | - |
 | `ExitOnForwardFailure`, `ClearAllForwardings` | - (your code decides which forwardings to start, and what a failure means) | `StartForwardings` | - |
-| `SendEnv`, `SetEnv` | `SshSessionOptions.Environment` | - | - |
-| `RequestTTY` | `SshSessionOptions.Terminal` | - | - |
+| `SendEnv`, `SetEnv` | `SshSessionOptions.Environment`, or `SshSessionOptions.FromConfig` | - | - |
+| `RequestTTY` | `SshSessionOptions.Terminal`, or `SshSessionOptions.FromConfig` | - | - |
+| `RemoteCommand` | The command given to `StartCommandAsync` | - | - |
 
 Some options have no directive: `VersionAddendum`, `ChannelWindowSize` and `ChannelMaxPacketSize` (see
 [Tune and inspect a connection](../how-to/tune-and-inspect-connections.md)), `FipsMode`, `MaxForwardedConnections`, and the

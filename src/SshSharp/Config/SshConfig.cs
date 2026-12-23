@@ -355,6 +355,8 @@ public sealed class SshConfig
                 : SshClientOptions.DefaultNumberOfPasswordPrompts,
             BatchMode = Bool(First("batchmode"), false),
             SendEnv = ResolveSendEnv(All("sendenv")),
+            RemoteCommand = First("remotecommand") is { Length: > 0 } remoteCommand && !remoteCommand.Trim().Equals("none", StringComparison.OrdinalIgnoreCase)
+                ? ctx.ExpandTokens(remoteCommand) : null,
             SetEnv = ResolveSetEnv(All("setenv")),
             // ClearAllForwardings yes empties the forwarding lists, as in ssh.
             LocalForwards = Bool(First("clearallforwardings"), false) ? [] : All("localforward"),

@@ -613,6 +613,11 @@ connection, but not read or change it: each host's key is verified end to end, b
   host name) or white space before a `-` (in a user name) are refused. A `%` in the caller's host name is never expanded: only
   `HostName` has tokens. A CNAME target or a `HostCanonicalizer` answer that is no plain host name is not used. Names written in
   the configuration are trusted as written.
+- `SendEnv` copies local environment variables to the server, where a broad pattern (`SendEnv *`) would send tokens and
+  passwords kept in the environment. `SshSessionOptions.FromConfig` sends none unless the application passes the variables it may
+  pick from, so the configuration alone never reads the process environment. `SetEnv` values come from the configuration and are
+  sent as written. Both go to the destination only, in the sessions the application starts. `RemoteCommand` runs on the server,
+  never locally; its tokens are expanded with the same checked names as the local commands.
 - The password, keyboard-interactive answers and keys given in `SshConfigConnectOptions` (`Password`, `KeyboardInteractive`,
   `PrivateKeys`) go to the destination only: a `ProxyJump` hop, perhaps run by someone else, is never offered them, and logs in
   with its own configuration's identity files and the agent. The same holds for `PasswordProvider` and `ChangePassword`: they are

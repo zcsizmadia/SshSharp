@@ -1,1 +1,4 @@
 #nullable enable
+SshSharp.Config.SshHostConfig.RemoteCommand.get -> string?
+SshSharp.Config.SshHostConfig.RemoteCommand.init -> void
+static SshSharp.SshSessionOptions.FromConfig(SshSharp.Config.SshHostConfig! config, bool interactive, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? sendEnvironmentFrom = null, SshSharp.SshTerminalOptions? terminal = null) -> SshSharp.SshSessionOptions!
