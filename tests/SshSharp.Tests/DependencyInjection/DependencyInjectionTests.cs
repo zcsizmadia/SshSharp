@@ -231,6 +231,30 @@ public sealed class DependencyInjectionTests : IDisposable
     }
 
     [Test]
+    public async Task RequirePostQuantum_BindsFromConfiguration_AndRefusesAClassicServer()
+    {
+        // The fake server offers only curve25519-sha256.
+        await using var server = new TcpFakeSshServer();
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Ssh:box:RequirePostQuantum"] = "true" })
+            .Build();
+        bool? seen = null;
+        var services = new ServiceCollection();
+        services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(configuration);
+        services.AddSshClient("box", Endpoint(server)).BindConfiguration("Ssh:box").Configure(o => o.ConfigureClientOptions = (_, options) =>
+        {
+            seen = options.RequirePostQuantum;
+            return options;
+        });
+        await using var provider = services.BuildServiceProvider();
+
+        var ex = await Assert.ThrowsAsync<SshPostQuantumRequiredException>(async () =>
+            await provider.GetRequiredService<ISshClientFactory>().ConnectAsync("box", Timeout()));
+        await Assert.That(seen == true).IsTrue();
+        await Assert.That(ex!.ServerKeyExchangeAlgorithms).Contains("curve25519-sha256");
+    }
+
+    [Test]
     public async Task AddressFamily_IsAnyByDefault()
     {
         await using var server = new TcpFakeSshServer();

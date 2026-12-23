@@ -124,6 +124,13 @@ public sealed class SshEndpointOptions
     public bool? Compression { get; set; }
 
     /// <summary>
+    /// Offer only post-quantum key exchange methods (see <see cref="SshClientOptions.RequirePostQuantum"/>), on the endpoint and its jump
+    /// hosts: a server without one fails the connection with <see cref="SshPostQuantumRequiredException"/> before anything is
+    /// authenticated. Default false. Works with <see cref="ConfigAlias"/> too.
+    /// </summary>
+    public bool RequirePostQuantum { get; set; }
+
+    /// <summary>
     /// How long one connection attempt, handshake and authentication included, may take (default 30 seconds; at most about 24 days,
     /// <see cref="int.MaxValue"/> milliseconds, as <see cref="SshClientOptions.ConnectTimeout"/> allows). It is also the
     /// <see cref="SshClientOptions.ConnectTimeout"/> of the client options built from these settings, which

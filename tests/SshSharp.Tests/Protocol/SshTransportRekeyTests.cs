@@ -376,6 +376,36 @@ public class SshTransportRekeyTests
     }
 
     [Test]
+    public async Task UnderRequirePostQuantum_ARekeyToAClassicMethod_FailsTheConnection()
+    {
+        // The requirement holds for every exchange: a server cannot fall back to a classic method once the first one was post-quantum.
+        var (client, server, clientPump, serverPump) = await StartAsync(
+            new FakeServerOptions { Kex = SshAlgorithms.Sntrup761X25519Sha512OpenSsh, RekeyKex = SshAlgorithms.Curve25519Sha256 },
+            new SshTransportOptions
+            {
+                VerifyHostKey = (_, _) => ValueTask.FromResult(true),
+                Preferences = new AlgorithmPreferences().RequiringPostQuantum(),
+            });
+        await using (client)
+        await using (server)
+        {
+            await Assert.That(client.Algorithms!.Kex).IsEqualTo(SshAlgorithms.Sntrup761X25519Sha512OpenSsh);
+            try
+            {
+                await server.RekeyAsync(Timeout());
+            }
+            catch (Exception ex) when (ex is SshException or IOException)
+            {
+                // The client ends the connection on the server's offer.
+            }
+
+            await Assert.That(async () => await clientPump.Task.WaitAsync(Timeout())).ThrowsNothing();
+            await Assert.That(clientPump.Error).IsTypeOf<SshPostQuantumRequiredException>();
+            await serverPump.StopAsync();
+        }
+    }
+
+    [Test]
     public async Task NonStrictConnectionsRekeyToo_WithoutResettingSequenceNumbers()
     {
         var (client, server, clientPump, serverPump) = await StartAsync(new FakeServerOptions { AdvertiseStrictKex = false });

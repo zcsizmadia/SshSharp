@@ -13,6 +13,7 @@ control, `SshClientOptions` takes the same settings as `ssh_config`, typed:
 | `PreferredAuthentications` | `PreferredAuthentications` | Which authentication methods are tried, in what order. |
 | `RequiredRsaSize` | `RequiredRSASize` | The smallest RSA host key accepted, in bits. |
 | `CASignatureAlgorithms` | `CASignatureAlgorithms` | The signature algorithms a certificate authority may have signed a host certificate with. |
+| `RequirePostQuantum` | (none) | Offer only post-quantum key exchange methods; refuse a server without one. |
 
 ## When to use
 
@@ -21,6 +22,7 @@ control, `SshClientOptions` takes the same settings as `ssh_config`, typed:
 - A service account must log in with its key only, never fall back to a password prompt.
 - Only some key types may be used to log in (Ed25519 only, say), even when the agent holds others.
 - Servers' RSA host keys must be larger than 2048 bits.
+- Traffic must never travel under a key exchange a future quantum computer could break, even to a server that offers no better.
 - Host certificates must come from certificate authorities that sign with Ed25519 (or another algorithm a policy names).
 
 When you connect by `ssh_config` alias, the directives in the table apply instead; see
@@ -66,6 +68,37 @@ flowchart LR
     platform --> fips["FipsMode<br/>(FIPS-approved only)"]
     fips --> offer["Offered to the server,<br/>in this order"]
 ```
+
+## Require a post-quantum key exchange
+
+By default the post-quantum hybrids come first, and a server without them still gets a classic method: the connection works, and
+`client.Algorithms.IsPostQuantum` and an `Information` log entry say so. `RequirePostQuantum = true` offers only the hybrids
+(`mlkem768x25519-sha256` and the NIST-curve ML-KEM ones where the platform has ML-KEM, and `sntrup761x25519-sha512` everywhere), so
+a server without one fails the key exchange with `SshPostQuantumRequiredException`, before the user name or any credential is sent.
+Its `ServerKeyExchangeAlgorithms` lists what the server offered instead.
+
+[!code-csharp[](../snippets/Algorithms.cs#algorithms-require-post-quantum)]
+
+```mermaid
+flowchart LR
+    A[Client offers only<br/>post-quantum hybrids] --> B{Server offers one?}
+    B -- yes --> C[Key exchange,<br/>then authentication]
+    B -- no --> D[SshPostQuantumRequiredException<br/>nothing authenticated]
+    C --> E{Rekeying:<br/>server offers one?}
+    E -- yes --> C
+    E -- no --> D
+```
+
+- **It holds for the whole connection:** every rekeying too, so a server cannot fall back to a classic method later, and every jump
+  host in `JumpHosts`, whatever their own options say: a hop with a classic key exchange would carry your traffic inside it.
+- **Connecting by ssh_config alias:** set `SshConfigConnectOptions.RequirePostQuantum`; it holds for every ProxyJump host. ssh_config
+  has no directive for it. In the [dependency injection package](../dependency-injection.md), set the endpoint's `RequirePostQuantum`.
+- **`KexAlgorithms` and `FipsMode` still apply.** A list that leaves no hybrid (`Only("curve25519-sha256")`, or FIPS mode on a
+  platform without ML-KEM) fails before the network is touched, with an `ArgumentException` (an `SshException` for ssh_config's
+  `KexAlgorithms`) that says so.
+- **It covers the key exchange only**, which protects the traffic from being recorded now and decrypted later. Host keys and user
+  keys still sign classically (`ssh-ed25519`, ECDSA, RSA); post-quantum signatures are a separate matter.
+- Servers that have a hybrid: OpenSSH 8.5 and later (`sntrup761x25519-sha512@openssh.com`), and 9.9 and later (`mlkem768x25519-sha256`).
 
 ## Choose which keys are offered, and how they sign
 

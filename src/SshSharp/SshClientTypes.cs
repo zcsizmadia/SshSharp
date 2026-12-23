@@ -676,6 +676,17 @@ public sealed class SshClientOptions
     public bool FipsMode { get; init; }
 
     /// <summary>
+    /// Offer only post-quantum key exchange methods (the ML-KEM and sntrup761 hybrids), so a server without one fails the connection
+    /// during the key exchange, before anything is authenticated, with <see cref="SshPostQuantumRequiredException"/>. Default false: the
+    /// hybrids come first, and a server without them still gets a classic method (<see cref="SshNegotiatedAlgorithms.IsPostQuantum"/>
+    /// says which was used). It holds for rekeying too, and for the <see cref="JumpHosts"/>, whatever their own options say. It protects
+    /// the traffic against recording now and decrypting with a future quantum computer; host key and user signatures stay classic.
+    /// <see cref="KexAlgorithms"/> and <see cref="FipsMode"/> still apply: when they leave no post-quantum method, connecting throws an
+    /// <see cref="ArgumentException"/> before the network is touched.
+    /// </summary>
+    public bool RequirePostQuantum { get; init; }
+
+    /// <summary>
     /// The key exchange methods to offer, as ssh_config's <c>KexAlgorithms</c>: for example
     /// <c>SshAlgorithmList.Remove("diffie-hellman-group*")</c>, or <c>SshAlgorithmList.Only("mlkem768x25519-sha256", "curve25519-sha256")</c>.
     /// Null (the default) offers SshSharp's defaults, post-quantum hybrids first. ML-KEM methods are dropped where the platform lacks ML-KEM

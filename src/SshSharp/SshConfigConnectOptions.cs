@@ -110,6 +110,13 @@ public sealed class SshConfigConnectOptions
     /// <summary>Confirms known_hosts changes under <c>UpdateHostKeys ask</c> (see <see cref="KnownHostsVerifier.ConfirmHostKeyUpdate"/>). Without it, <c>ask</c> leaves known_hosts alone. Not called in <c>BatchMode</c>.</summary>
     public Func<SshHostKeyUpdate, CancellationToken, ValueTask<bool>>? ConfirmHostKeyUpdate { get; init; }
 
+    /// <summary>
+    /// Offer only post-quantum key exchange methods, on the destination and on every ProxyJump host, as
+    /// <see cref="SshClientOptions.RequirePostQuantum"/> does. Default false. ssh_config has no such directive; <c>KexAlgorithms</c> still
+    /// applies, and a list that leaves no post-quantum method fails before anything is sent.
+    /// </summary>
+    public bool RequirePostQuantum { get; init; }
+
     /// <summary>Whether a configured <c>ProxyCommand</c> may be run (it is a local shell command, as in OpenSSH). Default true.</summary>
     public bool AllowProxyCommand { get; init; } = true;
 
