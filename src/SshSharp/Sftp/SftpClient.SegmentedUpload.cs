@@ -100,15 +100,35 @@ public sealed partial class SftpClient
         }
         finally
         {
-            // After a failure the server may be gone: closing waits no longer than the cleanup does.
+            // After a failure the server may be gone: closing waits no longer than the cleanup does. After a success, a refused close fails
+            // the upload (see CloseHandleAsync), once every session has closed its handle.
             TimeSpan? closeWait = failing ? CleanupWait : null;
+            var written = failing ? null : remotePath;
+            ExceptionDispatchInfo? refused = null;
             foreach (var (sibling, siblingHandle) in siblings)
             {
-                await sibling.CloseHandleAsync(siblingHandle, closeWait).ConfigureAwait(false);
+                try
+                {
+                    await sibling.CloseHandleAsync(siblingHandle, closeWait, written).ConfigureAwait(false);
+                }
+                catch (SftpException ex)
+                {
+                    refused ??= ExceptionDispatchInfo.Capture(ex);
+                }
+
                 await sibling.DisposeAsync().ConfigureAwait(false);
             }
 
-            await CloseHandleAsync(handle, closeWait).ConfigureAwait(false);
+            try
+            {
+                await CloseHandleAsync(handle, closeWait, written).ConfigureAwait(false);
+            }
+            catch (SftpException ex)
+            {
+                refused ??= ExceptionDispatchInfo.Capture(ex);
+            }
+
+            refused?.Throw();
         }
 
         async Task<long> WriteSegmentsAsync()

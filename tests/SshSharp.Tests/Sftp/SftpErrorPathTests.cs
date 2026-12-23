@@ -784,4 +784,44 @@ public sealed class SftpErrorPathTests : IDisposable
         reader.ReadString();
         return (long)reader.ReadUInt64();
     }
+
+    [Test]
+    [Arguments(1)]
+    [Arguments(4)]
+    public async Task AnUploadWhoseCloseIsRefused_Fails(int segments)
+    {
+        // Some servers report a write error only when the file is closed; sftp counts a failed close as a failed upload.
+        var local = Path.Combine(_dir, "upload.bin");
+        await File.WriteAllBytesAsync(local, new byte[segments > 1 ? 3 * 1024 * 1024 : 1000]);
+        await using var rig = await Rig.StartAsync(files => files.FailClose = path => path == Home + "/upload.bin");
+
+        var ex = await Assert.ThrowsAsync<SftpException>(() => rig.Sftp.UploadFileAsync(local, "upload.bin", new SftpTransferOptions { Segments = segments }, Timeout()));
+        await Assert.That(ex!.Status).IsEqualTo(SftpStatusCode.Failure);
+        await Assert.That(ex.Message).Contains("Closing");
+
+        // Every handle was still closed, and the session carries on.
+        await Assert.That(rig.Files.OpenHandles).IsEqualTo(0);
+        await Assert.That(await rig.Sftp.ExistsAsync("f", Timeout())).IsTrue();
+    }
+
+    [Test]
+    public async Task AStreamUploadWhoseCloseIsRefused_Fails()
+    {
+        await using var rig = await Rig.StartAsync(files => files.FailClose = path => path == Home + "/upload.bin");
+        await Assert.ThrowsAsync<SftpException>(() => rig.Sftp.UploadAsync(new MemoryStream(new byte[1000]), "upload.bin", cancellationToken: Timeout()));
+    }
+
+    [Test]
+    public async Task AWrittenStreamWhoseCloseIsRefused_FailsOnDisposing_AndOnlyThen()
+    {
+        await using var rig = await Rig.StartAsync(files => files.FailClose = path => path == Home + "/upload.bin");
+        var written = await rig.Sftp.OpenWriteAsync("upload.bin", Timeout());
+        await written.WriteAsync(new byte[1000], Timeout());
+        await Assert.ThrowsAsync<SftpException>(async () => await written.DisposeAsync());
+        await written.DisposeAsync(); // once is enough
+
+        // Nothing was written through this one, and a download reads: neither loses data to a refused close.
+        await (await rig.Sftp.OpenWriteAsync("upload.bin", Timeout())).DisposeAsync();
+        await rig.Sftp.DownloadAsync("upload.bin", new MemoryStream(), cancellationToken: Timeout());
+    }
 }

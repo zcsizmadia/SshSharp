@@ -263,6 +263,12 @@ internal sealed class FakeSftpServer
     /// <summary>Called with a handle's path as the handle is closed, before the reply (under the server's lock).</summary>
     public Action<string>? OnClosed { get; set; }
 
+    /// <summary>
+    /// When set, the paths whose CLOSE is answered with FAILURE (the handle still closed): a server that reports a write error only then,
+    /// as a full disk or quota on a network file system does.
+    /// </summary>
+    public Func<string, bool>? FailClose { get; set; }
+
     public byte[]? FileData(string path) => _nodes.TryGetValue(path, out var node) && !node.IsDirectory && node.LinkTarget is null ? [.. node.Data] : null;
 
     public bool Exists(string path) => _nodes.ContainsKey(path);
@@ -958,7 +964,7 @@ internal sealed class FakeSftpServer
                 }
 
                 OnClosed?.Invoke(closed.Path);
-                return Status(id, 0);
+                return FailClose?.Invoke(closed.Path) == true ? Status(id, 4, "Disk quota exceeded") : Status(id, 0);
             }
 
             case 5: // READ

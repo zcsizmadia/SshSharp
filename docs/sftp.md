@@ -144,6 +144,11 @@ flowchart TD
 > Do not continue with `Resume` an upload whose exception has `SftpClient.UploadCleanupIncompleteKey` set: the remote
 > file may hold gaps of zeros that a resume would keep. Delete it, or upload it again without `Resume`.
 
+- **A refused close fails the upload.** Some servers report a write error only when the file is closed: a full disk or quota on a
+  network file system, or a flush that fails. When every write succeeded but the server answers the CLOSE with an error, the
+  upload throws that `SftpException` (its message starts with "Closing"), as `sftp` counts the upload failed. In a segmented
+  upload every session closes its handle first. This holds for every upload, segmented or not.
+
 Compared with a sequential upload (`Segments = 1`, `UploadAsync`, or any upload with `Resume`):
 
 | After a failure or cancellation | Sequential upload | Segmented upload |
@@ -275,7 +280,8 @@ A write the server refuses is never lost. Which call reports it depends on when 
 | `FlushAsync` | All of them, then asks the server to write the file to disk (`fsync@openssh.com`) when it can. | Any. |
 | `ReadAsync` (read-write stream), `SetLength` | All of them, so they see (or change) what was written. | Any. |
 | `Seek`, `Position` set, `Flush` | No. | Any that has failed by then. |
-| `DisposeAsync`, `Dispose` | All of them, then close the handle (also after a failure). | Any not reported yet. |
+| `DisposeAsync` | All of them, then close the handle (also after a failure). | Any not reported yet; then, for a stream written to without a failure, a refused close. |
+| `Dispose` | All of them, then close the handle in the background. | Any not reported yet. |
 
 After a failure the stream is faulted: every later call throws the same exception, and disposing closes the handle without
 throwing it again. Writes sent after the failed one may or may not have landed, so treat the file as incomplete. Cancelling a `WriteAsync` while it waits also faults the stream, since part of its data may have been sent.

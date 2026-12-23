@@ -40,6 +40,9 @@ internal sealed class SftpFileStream(SftpClient client, byte[] handle, string pa
     private long _behindEnd;
     private ExceptionDispatchInfo? _fault;
     private bool _faultReported;
+
+    // Whether anything was written: only then can the close report a write error the server held back until it.
+    private bool _wrote;
     private int _disposed;
 
     public override bool CanRead => canRead && _disposed == 0;
@@ -308,6 +311,7 @@ internal sealed class SftpFileStream(SftpClient client, byte[] handle, string pa
                 // The request is built (the data copied into a pooled buffer of its own, returned once the request is sent) before
                 // SendWriteAsync returns. Like the read-ahead, it outlives this call, so it is not tied to its token; the wait for room is.
                 var part = buffer[..Math.Min(buffer.Length, client.Limits.MaxWriteLength)];
+                _wrote = true;
                 _behind.Enqueue(client.SendWriteAsync(handle, _position, part, CancellationToken.None));
                 _position += part.Length;
                 _behindEnd = _position;
@@ -485,17 +489,28 @@ internal sealed class SftpFileStream(SftpClient client, byte[] handle, string pa
     public override async ValueTask DisposeAsync()
     {
         var closing = Interlocked.Exchange(ref _disposed, 1) == 0;
+        ExceptionDispatchInfo? refused = null;
         if (closing)
         {
             ReleaseReadsUnlessReading();
             await SettleWritesAsync().ConfigureAwait(false);
-            await client.CloseHandleAsync(handle).ConfigureAwait(false); // closed even after a failed write
+            try
+            {
+                // Closed even after a failed write. For a stream written through without a failure, a refused close is one (see
+                // CloseHandleAsync); a stream opened for writing but never written to has nothing to lose.
+                await client.CloseHandleAsync(handle, written: canWrite && _wrote && _fault is null ? path : null).ConfigureAwait(false);
+            }
+            catch (SftpException ex)
+            {
+                refused = ExceptionDispatchInfo.Capture(ex);
+            }
         }
 
         await base.DisposeAsync().ConfigureAwait(false);
         if (closing)
         {
             ThrowUnreportedFailure();
+            refused?.Throw();
         }
     }
 
