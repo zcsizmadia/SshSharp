@@ -956,4 +956,35 @@ public sealed class ScpTests : IDisposable
     {
         public override bool CanSeek => false;
     }
+    [Test]
+    public async Task AFifo_IsRefusedAsAFile_AndSkippedInADirectory()
+    {
+        // As scp does ("not a regular file"): opening a FIFO blocks until a writer comes, and its length of 0 would not match its data.
+        if (OperatingSystem.IsWindows())
+        {
+            Skip.Test("Windows has no FIFOs.");
+            return;
+        }
+
+        var root = Directory.CreateDirectory(Path.Combine(_dir, "tree"));
+        await System.IO.File.WriteAllTextAsync(Path.Combine(root.FullName, "a.txt"), "a");
+        var pipe = Path.Combine(root.FullName, "pipe");
+        using (var mkfifo = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("mkfifo", [pipe]))!)
+        {
+            await mkfifo.WaitForExitAsync();
+            await Assert.That(mkfifo.ExitCode).IsEqualTo(0);
+        }
+
+        var received = new List<string>();
+        var files = new Dictionary<string, byte[]>();
+        await using var server = new FakeSessionServer { OnExec = Sink(received, files) };
+        await using var client = await ConnectAsync(server);
+
+        var ex = await Assert.ThrowsAsync<IOException>(() => Task.Run(() => client.UploadFileAsync(pipe, "/tmp/pipe", cancellationToken: Timeout())).WaitAsync(TimeSpan.FromSeconds(20)));
+        await Assert.That(ex!.Message).Contains("not a regular file");
+        await Assert.That(server.Commands).IsEmpty();
+
+        await Task.Run(() => client.UploadDirectoryAsync(root.FullName, "/tmp", cancellationToken: Timeout())).WaitAsync(TimeSpan.FromSeconds(20));
+        await Assert.That(received).IsEquivalentTo(new[] { "D0755 0 tree", "C0644 1 a.txt", "E" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
 }

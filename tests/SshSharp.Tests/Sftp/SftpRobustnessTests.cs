@@ -221,6 +221,40 @@ public sealed class SftpRobustnessTests : IDisposable
     }
 
     [Test]
+    [Arguments(false, 1)]
+    [Arguments(true, 1)]
+    [Arguments(false, 4)]
+    public async Task UploadingAFifo_IsRefused_InsteadOfWaitingForAWriter(bool throughALink, int segments)
+    {
+        // As sftp refuses: opening a FIFO blocks until a writer comes, and no cancellation reaches a blocking open.
+        if (OperatingSystem.IsWindows())
+        {
+            Skip.Test("Windows has no FIFOs.");
+            return;
+        }
+
+        var pipe = Path.Combine(_dir, "pipe");
+        using (var mkfifo = Process.Start(new ProcessStartInfo("mkfifo", [pipe]))!)
+        {
+            await mkfifo.WaitForExitAsync();
+            await Assert.That(mkfifo.ExitCode).IsEqualTo(0);
+        }
+
+        var local = pipe;
+        if (throughALink)
+        {
+            local = Path.Combine(_dir, "link");
+            File.CreateSymbolicLink(local, pipe);
+        }
+
+        await using var rig = await Rig.StartAsync();
+        var upload = Task.Run(() => rig.Sftp.UploadFileAsync(local, "pipe", new SftpTransferOptions { Segments = segments }, Timeout(30))); // an open that blocks must not block the test
+        var ex = await Assert.ThrowsAsync<IOException>(() => upload.WaitAsync(TimeSpan.FromSeconds(20)));
+        await Assert.That(ex!.Message).Contains("not a regular file");
+        await Assert.That(rig.Files.Exists(Home + "/pipe")).IsFalse();
+    }
+
+    [Test]
     public async Task BinaryExtensionData_DoesNotFailTheSession()
     {
         await using var rig = await Rig.StartAsync(f => f.RawExtensions.Add(("vendor-id@example.com", [0xFF, 0xFE, 0x00, 0x01, 0x80])));

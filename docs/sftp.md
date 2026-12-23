@@ -27,6 +27,8 @@ Disposing it ends the session; the connection stays up.
 `UploadFileAsync`, `DownloadFileAsync`, `UploadAsync` (from any `Stream`) and `DownloadAsync` (into any `Stream`) keep many
 reads or writes in flight at once (64 by default, as OpenSSH's `sftp` does), which is what makes SFTP fast over links with
 latency. Each request is as large as the server allows (`limits@openssh.com`; 32 KiB when the server does not say).
+`UploadFileAsync` refuses a local FIFO, socket or device file (or a link to one) with an `IOException`, as `sftp` does: opening a
+FIFO would wait for a writer, which no cancellation can stop. To send what such a file gives, open it yourself and use `UploadAsync`.
 `SftpTransferOptions` has:
 
 | Option | Meaning |

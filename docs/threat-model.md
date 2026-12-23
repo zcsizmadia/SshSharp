@@ -429,8 +429,8 @@ connection, but not read or change it: each host's key is verified end to end, b
   a server could otherwise nest large directories. So does a recursive search or delete through `SftpFileSystem`
   (`SshSharp.IO.Abstractions`), which also stops with an `IOException` more than 1,024 levels down. An upload with `SkipUnchanged` keeps only the listed names that exist locally.
 - Recursive downloads apply the same name checks as SCP (no `.`, `..`, separators, NUL, or Windows device names; `:` and `\`
-  only matter on Windows) and keep every path inside the target directory. Uploads skip special files (FIFOs, sockets,
-  devices).
+  only matter on Windows) and keep every path inside the target directory. Directory uploads skip special files (FIFOs,
+  sockets, devices), and single-file uploads refuse them, over SFTP and SCP alike.
 - With `Preserve`, a download applies the server's permission bits (read, write and execute for owner, group and others; never
   set-id or sticky) where this machine has Unix modes, without the local umask, as `sftp -p` does: a server can make what it sends
   world-writable. A directory's mode is applied after its contents, and a name listed twice is fetched once.
