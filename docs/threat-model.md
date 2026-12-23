@@ -1,7 +1,7 @@
 # Threat model
 
 SshSharp is an SSH **client** library. This page lists who and what it trusts, and what it does about the rest.
-It is reviewed before each release; the last review covered everything up to 1.3.1. Up to 1.0.0 that included SFTP and its
+It is reviewed before each release; the last review covered everything up to 1.4.0. Up to 1.0.0 that included SFTP and its
 adapters, proxies, remote dynamic and Unix-socket forwarding, destination-constrained agent keys, SSH signatures, sntrup761,
 Kerberos (`gssapi-with-mic`), adding keys to the agent and Pageant, revoked host keys (KRLs), `ping@openssh.com`, channel idle
 timeouts (`ChannelTimeout`), segmented SFTP downloads, keys held elsewhere (`SshKeySigner`), SFTP `Preserve` with permissions,
@@ -24,7 +24,11 @@ order of certificates, and hard links through the `SshSharp.IO.Abstractions` ada
 OpenSSH's changes after 10.6p2 and added: the name of a downloaded SCP file or directory, critical options of certificates that sign
 files, the memory listings and `EXT_INFO` can take, Kerberos delegation after a changed key, the agent `ForwardAgent` names, host and
 user names in commands, `@revoked` lines from `KnownHostsCommand`, failed session bindings, permissions during `Preserve` transfers,
-keys the agent already holds, mistyped `RemoteForward` lines, and certificate option names in messages.
+keys the agent already holds, mistyped `RemoteForward` lines, and certificate option names in messages. The 1.4.0 review added:
+`RequirePostQuantum` (on every jump host and at rekeying), sessions started as `ssh_config` says (`SendEnv` only for the variables
+the application passes, `SetEnv`, `RequestTTY`, `RemoteCommand`), agent keys SshSharp offers without reading them (the ML-DSA hybrids
+and FIDO P-384 keys), special files as upload sources, a `CLOSE` the server refuses after an upload, `CHANNEL_OPEN_FAILURE` for
+a channel already open, and the rate limit on log entries for refused agent requests.
 
 ## Trusted
 
@@ -352,6 +356,9 @@ A few limits keep these from getting around what the library enforces elsewhere:
   application parses them as input from an untrusted peer.
 - **The data is never logged** or recorded in telemetry. Global request names aren't logged either. A channel type appears only in
   the idle-timeout log line (`ChannelTimeout`), as for every channel type. Names should not carry secrets.
+- **Open failures only while opening.** For this and every other channel the client opens, a `CHANNEL_OPEN_FAILURE` is accepted
+  only while the channel is being opened. For a channel already open it is a protocol error that ends the connection, so the server
+  cannot close a channel that way without the usual exchange.
 
 ### The agent
 
@@ -440,6 +447,9 @@ connection, but not read or change it: each host's key is verified end to end, b
 - Recursive downloads apply the same name checks as SCP (no `.`, `..`, separators, NUL, or Windows device names; `:` and `\`
   only matter on Windows) and keep every path inside the target directory. Directory uploads skip special files (FIFOs,
   sockets, devices), and single-file uploads refuse them, over SFTP and SCP alike.
+- An upload succeeds only when the server accepts the `CLOSE` of the file it wrote, so a server that refuses it (a full disk, a
+  quota) cannot make a partial file look complete. A segmented upload closes every handle first and then reports the first
+  refusal; `SftpFileStream` reports one when it is disposed after writing.
 - With `Preserve`, a download applies the server's permission bits (read, write and execute for owner, group and others; never
   set-id or sticky) where this machine has Unix modes, without the local umask, as `sftp -p` does: a server can make what it sends
   world-writable. A directory's mode is applied after its contents, and a name listed twice is fetched once.
