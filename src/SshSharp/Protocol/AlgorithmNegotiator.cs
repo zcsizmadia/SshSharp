@@ -341,6 +341,7 @@ internal sealed record NegotiatedAlgorithms(
 /// <summary>Picks algorithms per RFC 4253 section 7.1: the first algorithm in the client's list that the server also offers.</summary>
 internal static class AlgorithmNegotiator
 {
+    /// <summary>Picks the algorithms of a key exchange from both KEXINIT messages, the client's preference first.</summary>
     /// <param name="client">The client's KEXINIT.</param>
     /// <param name="server">The server's KEXINIT.</param>
     /// <param name="requirePostQuantum">Whether the client offered only post-quantum methods because one is required: a server without one
