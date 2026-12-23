@@ -254,11 +254,7 @@ public sealed class KnownHostsFile
             var stream = CreateTemp(temp);
             await using (stream.ConfigureAwait(false))
             {
-                var writer = new StreamWriter(stream);
-                await using (writer.ConfigureAwait(false))
-                {
-                    await writer.WriteAsync(ToString().AsMemory(), cancellationToken).ConfigureAwait(false);
-                }
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(ToString()), cancellationToken).ConfigureAwait(false);
             }
 
             KeepMode(target, temp);
@@ -340,9 +336,9 @@ public sealed class KnownHostsFile
         var temp = PrepareTemp(target);
         try
         {
-            using (var writer = new StreamWriter(CreateTemp(temp)))
+            using (var stream = CreateTemp(temp))
             {
-                writer.Write(ToString());
+                stream.Write(Encoding.UTF8.GetBytes(ToString()));
             }
 
             KeepMode(target, temp);
