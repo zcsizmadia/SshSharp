@@ -66,6 +66,21 @@ The verifier `ssh` would use for that host comes from the same resolution:
 
 [!code-csharp[](../snippets/Connecting.cs#verifier-from-config)]
 
+## Start sessions as the configuration says
+
+Connecting by alias sets up the connection; sessions are started by your code, so `RequestTTY`, `SetEnv`, `SendEnv` and
+`RemoteCommand` apply only when you ask. `SshSessionOptions.FromConfig` builds the session options from the resolved host:
+
+- **`RequestTTY`:** `yes` and `force` request a pseudo-terminal, `no` never does, and `auto` (the default) does when you say the
+  session is `interactive` (a shell for a person, as ssh's login session without a command). Pass `terminal` for its type and size.
+- **`SetEnv`:** the variables are sent as `env` requests. Servers set only the names they accept (sshd's `AcceptEnv`).
+- **`SendEnv`:** only from the variables you pass as `sendEnvironmentFrom`, matched case-sensitively against its patterns; without
+  them, nothing is sent. `SendEnv` copies local values to the server, and a broad pattern such as `SendEnv *` would send tokens
+  and passwords kept in the environment: pass only what you mean to send. A `SetEnv` of the same name wins.
+- **`RemoteCommand`:** `SshHostConfig.RemoteCommand` holds the command, its tokens expanded (`%h`, `%r`, `%n`...); null for none.
+
+[!code-csharp[](../snippets/Connecting.cs#session-from-config)]
+
 ## Canonicalize host names
 
 `CanonicalizeHostname yes` turns a short name into a fully qualified one before connecting: `ssh web` becomes
@@ -106,8 +121,9 @@ Hashed host names (`|1|salt|hash`), `[host]:port`, wildcards and negation, `@cer
   `Resolve` throws `NotSupportedException`. Connecting by alias always resolves asynchronously.
 - **`BatchMode yes`** turns off every prompt: `AskHostKey`, `ConfirmHostKeyUpdate`, `PassphraseProvider` and the
   keyboard-interactive handler are not used.
-- **Session settings are yours to apply.** `SendEnv`, `SetEnv` and `RequestTTY` are resolved (`SshHostConfig.SendEnv`, `SetEnv`,
-  `RequestTty`) but not applied by connecting, since sessions are started by your code: pass them in `SshSessionOptions`.
+- **Session settings are yours to apply.** `SendEnv`, `SetEnv`, `RequestTTY` and `RemoteCommand` are resolved but not applied by
+  connecting, since sessions are started by your code: build the session options with `SshSessionOptions.FromConfig` (see
+  [Start sessions as the configuration says](#start-sessions-as-the-configuration-says)).
 - **Which file.** `SshConfig.LoadDefault()` reads `~/.ssh/config`, then the system file; `SshConfigConnectOptions.Config`
   replaces both.
 

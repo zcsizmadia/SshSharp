@@ -283,6 +283,13 @@ public sealed class SshHostConfig
     /// <summary>Whether non-interactive mode is requested (<c>BatchMode</c>).</summary>
     public bool BatchMode { get; init; }
 
+    /// <summary>
+    /// <c>RemoteCommand</c>: the command to run instead of a shell, with its tokens (<c>%h</c>, <c>%r</c>, <c>%n</c> and the rest)
+    /// expanded; null when unset or <c>none</c>. Connecting does not run it: pass it to <see cref="SshClient.StartCommandAsync"/> or
+    /// <see cref="SshClient.RunCommandAsync(string, SshSessionOptions?, SshCommandInput?, CancellationToken)"/>, with <see cref="SshSessionOptions.FromConfig"/> for the session's settings.
+    /// </summary>
+    public string? RemoteCommand { get; init; }
+
     /// <summary>Environment variable name patterns to send (<c>SendEnv</c>).</summary>
     public IReadOnlyList<string> SendEnv { get; init; } = [];
 

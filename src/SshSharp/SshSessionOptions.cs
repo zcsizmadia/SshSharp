@@ -1,8 +1,60 @@
+using SshSharp.Config;
+
 namespace SshSharp;
 
 /// <summary>Options for <see cref="SshClient.StartShellAsync"/> and <see cref="SshClient.StartCommandAsync"/>.</summary>
 public sealed class SshSessionOptions
 {
+    /// <summary>
+    /// Session options as ssh builds them from a host's <c>ssh_config</c>: <c>RequestTTY</c> decides the pseudo-terminal, and
+    /// <c>SetEnv</c> the environment. <c>SendEnv</c> applies only when <paramref name="sendEnvironmentFrom"/> is given: it copies local
+    /// variables to the server, and a broad pattern (<c>SendEnv *</c>) would send every secret in the environment, so the caller decides
+    /// which environment it may read. Connecting by alias does not apply these: sessions are started by your code.
+    /// </summary>
+    /// <param name="config">The resolved host, for example from <see cref="SshConfig.ResolveAsync"/>.</param>
+    /// <param name="interactive">Whether the session is an interactive shell for a person, which <c>RequestTTY auto</c> (the default)
+    /// gives a pseudo-terminal, as ssh does for a login session without a command. <c>RequestTTY yes</c> and <c>force</c> always request
+    /// one, <c>no</c> never.</param>
+    /// <param name="sendEnvironmentFrom">The variables <c>SendEnv</c>'s patterns may pick from (case-sensitive, as in ssh), for example
+    /// the process environment; null (the default) sends none. A <c>SetEnv</c> of the same name wins, as it does on the server when ssh
+    /// sends both.</param>
+    /// <param name="terminal">The pseudo-terminal to request when one is wanted: its type, size and modes. Null uses the defaults
+    /// (<c>xterm-256color</c>, 80 by 24).</param>
+    /// <returns>The options, ready for <see cref="SshClient.StartShellAsync"/> or <see cref="SshClient.StartCommandAsync"/>.</returns>
+    public static SshSessionOptions FromConfig(SshHostConfig config, bool interactive, IReadOnlyDictionary<string, string>? sendEnvironmentFrom = null,
+        SshTerminalOptions? terminal = null)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (sendEnvironmentFrom is not null && config.SendEnv.Count > 0)
+        {
+            foreach (var (name, value) in sendEnvironmentFrom)
+            {
+                if (config.SendEnv.Any(pattern => Glob.IsMatch(pattern, name, ignoreCase: false)))
+                {
+                    environment[name] = value;
+                }
+            }
+        }
+
+        foreach (var (name, value) in config.SetEnv)
+        {
+            environment[name] = value;
+        }
+
+        var wantsTerminal = config.RequestTty switch
+        {
+            RequestTty.Yes or RequestTty.Force => true,
+            RequestTty.No => false,
+            _ => interactive,
+        };
+        return new SshSessionOptions
+        {
+            Terminal = wantsTerminal ? terminal ?? new SshTerminalOptions() : null,
+            Environment = environment,
+        };
+    }
+
     /// <summary>A pseudo-terminal for the session (needed by interactive programs, editors, password prompts), or null for none.</summary>
     public SshTerminalOptions? Terminal { get; init; }
 

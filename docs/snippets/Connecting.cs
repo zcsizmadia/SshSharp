@@ -197,6 +197,26 @@ internal static class Connecting
         // </resolve>
     }
 
+    public static async Task SessionFromConfigAsync(CancellationToken cancellationToken)
+    {
+        // <session-from-config>
+        var config = SshConfig.LoadDefault();
+        var host = await config.ResolveAsync("prod-db", cancellationToken: cancellationToken);
+        await using var client = await SshClient.ConnectAsync("prod-db", cancellationToken: cancellationToken);
+
+        // RequestTTY and SetEnv, as ssh applies them. SendEnv only from the variables you pass: here LANG and LC_* (if SendEnv names them).
+        var local = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
+            .Where(e => e.Key is "LANG" || ((string)e.Key).StartsWith("LC_", StringComparison.Ordinal))
+            .ToDictionary(e => (string)e.Key, e => (string?)e.Value ?? string.Empty);
+        var options = SshSessionOptions.FromConfig(host, interactive: host.RemoteCommand is null, sendEnvironmentFrom: local);
+
+        // RemoteCommand instead of a shell, when the configuration names one.
+        await using var session = host.RemoteCommand is { } command
+            ? await client.StartCommandAsync(command, options, cancellationToken)
+            : await client.StartShellAsync(options, cancellationToken);
+        // </session-from-config>
+    }
+
     public static async Task KnownHostsAsync(SshClient client, CancellationToken cancellationToken)
     {
         // <known-hosts>
