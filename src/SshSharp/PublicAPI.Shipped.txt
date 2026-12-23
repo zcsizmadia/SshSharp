@@ -190,6 +190,8 @@ SshSharp.Config.SshHostConfig.PubkeyAuthentication.get -> bool
 SshSharp.Config.SshHostConfig.PubkeyAuthentication.init -> void
 SshSharp.Config.SshHostConfig.RefuseConnection.get -> bool
 SshSharp.Config.SshHostConfig.RefuseConnection.init -> void
+SshSharp.Config.SshHostConfig.RemoteCommand.get -> string?
+SshSharp.Config.SshHostConfig.RemoteCommand.init -> void
 SshSharp.Config.SshHostConfig.RemoteForwards.get -> System.Collections.Generic.IReadOnlyList<string!>!
 SshSharp.Config.SshHostConfig.RemoteForwards.init -> void
 SshSharp.Config.SshHostConfig.RequestTty.get -> SshSharp.Config.RequestTty
@@ -802,6 +804,8 @@ SshSharp.SshClientOptions.RekeyAfterBytes.get -> long
 SshSharp.SshClientOptions.RekeyAfterBytes.init -> void
 SshSharp.SshClientOptions.RekeyAfterTime.get -> System.TimeSpan
 SshSharp.SshClientOptions.RekeyAfterTime.init -> void
+SshSharp.SshClientOptions.RequirePostQuantum.get -> bool
+SshSharp.SshClientOptions.RequirePostQuantum.init -> void
 SshSharp.SshClientOptions.RequiredRsaSize.get -> int
 SshSharp.SshClientOptions.RequiredRsaSize.init -> void
 SshSharp.SshClientOptions.SshClientOptions() -> void
@@ -880,6 +884,8 @@ SshSharp.SshConfigConnectOptions.PrivateKeys.get -> System.Collections.Generic.I
 SshSharp.SshConfigConnectOptions.PrivateKeys.init -> void
 SshSharp.SshConfigConnectOptions.Proxy.get -> SshSharp.SshProxy?
 SshSharp.SshConfigConnectOptions.Proxy.init -> void
+SshSharp.SshConfigConnectOptions.RequirePostQuantum.get -> bool
+SshSharp.SshConfigConnectOptions.RequirePostQuantum.init -> void
 SshSharp.SshConfigConnectOptions.ResolveOptions.get -> SshSharp.Config.SshConfigResolveOptions?
 SshSharp.SshConfigConnectOptions.ResolveOptions.init -> void
 SshSharp.SshConfigConnectOptions.SshConfigConnectOptions() -> void
@@ -1081,6 +1087,9 @@ SshSharp.SshPasswordPrompt.IsRetry.get -> bool
 SshSharp.SshPasswordPrompt.Method.get -> string!
 SshSharp.SshPasswordPrompt.Port.get -> int
 SshSharp.SshPasswordPrompt.UserName.get -> string!
+SshSharp.SshPostQuantumRequiredException
+SshSharp.SshPostQuantumRequiredException.ServerKeyExchangeAlgorithms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+SshSharp.SshPostQuantumRequiredException.SshPostQuantumRequiredException(string! message, System.Collections.Generic.IReadOnlyList<string!>! serverKeyExchangeAlgorithms) -> void
 SshSharp.SshPrivateKey
 SshSharp.SshPrivateKey.Certificate.get -> SshSharp.SshCertificate?
 SshSharp.SshPrivateKey.Comment.get -> string?
@@ -1447,6 +1456,7 @@ static SshSharp.SshPublicKey.Parse(string! line) -> SshSharp.SshPublicKey!
 static SshSharp.SshPublicKey.TryParse(string? line, out SshSharp.SshPublicKey? key) -> bool
 static SshSharp.SshPublicKey.operator !=(SshSharp.SshPublicKey? left, SshSharp.SshPublicKey? right) -> bool
 static SshSharp.SshPublicKey.operator ==(SshSharp.SshPublicKey? left, SshSharp.SshPublicKey? right) -> bool
+static SshSharp.SshSessionOptions.FromConfig(SshSharp.Config.SshHostConfig! config, bool interactive, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? sendEnvironmentFrom = null, SshSharp.SshTerminalOptions? terminal = null) -> SshSharp.SshSessionOptions!
 static SshSharp.SshSharpInfo.SoftwareVersion.get -> string!
 static SshSharp.SshSignature.Parse(string! text) -> SshSharp.SshSignature!
 static SshSharp.SshSignature.SignAsync(SshSharp.SshPrivateKey! key, System.IO.Stream! message, string! namespace, string! hashAlgorithm = "sha512", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<SshSharp.SshSignature!>!
