@@ -133,12 +133,13 @@ or a long track record. Moving from SSH.NET? See the
 [Tmds.Ssh](https://github.com/tmds/Tmds.Ssh) is another async-first .NET SSH client, MIT-licensed, that implements modern algorithms
 only. The table lists differences we verified in its source.
 
-Checked on 2026-10-19 against Tmds.Ssh 0.26.0 ([NuGet](https://www.nuget.org/packages/Tmds.Ssh), published 2026-10-10) and its
-`main` branch at commit [`e186178`](https://github.com/tmds/Tmds.Ssh/tree/e1861789d90067c3382c6917b7ae821d1d0ffeb4/src/Tmds.Ssh)
-(2026-10-14), by reading the source files at that commit. Tmds.Ssh is pre-1.0 and changes quickly, so check its current source and
+Checked on 2026-12-23 against Tmds.Ssh 0.90.2 ([NuGet](https://www.nuget.org/packages/Tmds.Ssh), published 2026-12-20), by
+reading the source files of its release commit [`45c6837`](https://github.com/tmds/Tmds.Ssh/tree/45c6837d1cc8d906fef52deb4dce5828bae99ce4/src/Tmds.Ssh)
+and of its `main` branch at commit [`a8f37f3`](https://github.com/tmds/Tmds.Ssh/tree/a8f37f3aa6c4eb9c4580235a109479f1ae754301/src/Tmds.Ssh)
+(2026-12-22). Tmds.Ssh is pre-1.0 and changes quickly, so check its current source and
 [documentation](https://tmds.github.io/Tmds.Ssh/); corrections are welcome.
 
-| | SshSharp | Tmds.Ssh 0.26.0 |
+| | SshSharp | Tmds.Ssh 0.90.2 |
 |---|---|---|
 | Version | 1.x (stable public API) | 0.x (pre-1.0) |
 | Target frameworks | .NET 8, .NET 10, .NET 11 | .NET 8, 9, 10 and 11 |
@@ -149,15 +150,16 @@ Checked on 2026-10-19 against Tmds.Ssh 0.26.0 ([NuGet](https://www.nuget.org/pac
 | Jump hosts | ✅ (`ProxyJump`, or `JumpHosts` in code) | ✅ (`ProxyJump`, or `SshProxy` and `Proxy.Chain` in code) |
 | HTTP and SOCKS proxies for the connection | ✅ | ❌ (`SshProxy` is the only proxy type; `Proxy`'s connect member is internal, so other types cannot be added from outside the library) |
 | Password, public key, Kerberos (`gssapi-with-mic`) | ✅ | ✅ |
-| Keyboard-interactive | ✅ | ❌ (the method name is defined, but no credential type uses it) |
+| Keyboard-interactive | ✅ | ❌ in 0.90.2; added on `main` for the next release |
 | OpenSSH user certificates | ✅ (and issuing them as a CA) | ✅ |
+| ML-DSA hybrid signatures ([draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)) | `ssh-mldsa44-ed25519` and `ssh-mldsa87-p384` keys and certificates held by an agent (1.4); host keys and key files are planned ([#487](https://github.com/zcsizmadia/SshSharp/issues/487)) | `ssh-mldsa44-ed25519`: host keys, user keys, certificates and OpenSSH key files |
 | SSH agent | `ssh-agent`, Windows OpenSSH agent, Pageant | `SSH_AUTH_SOCK`, Windows OpenSSH agent |
 | Agent forwarding | ✅ | ✅ |
 | X11 forwarding | ❌ | ✅ |
 | Private key formats | OpenSSH, PKCS#1/#8, SEC1, PuTTY `.ppk` | OpenSSH (`openssh-key-v1`) |
 | Transport ciphers | AES-GCM, ChaCha20-Poly1305, AES-CTR with HMAC-SHA2 | AES-GCM, ChaCha20-Poly1305 (AES-CTR and AES-CBC only decrypt private key files) |
 | Key exchange | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, Curve25519, NIST ECDH, SHA-2 finite-field DH | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, Curve25519, NIST ECDH |
-| Compression (`zlib@openssh.com`) | ✅ (off by default; on .NET 8 only what the server sends) | ✅ (off by default) |
+| Compression (`zlib@openssh.com`) | ✅ (off by default; on .NET 8 only what the server sends) | ✅ (off by default; needs both `EnableCompression` and `AllowCompressionSideChannel`, and the second is set only in code) |
 | Local, remote and dynamic forwarding; Unix-socket channels and listeners | ✅ | ✅ |
 | SFTP, including directory transfers | ✅ | ✅ |
 | SCP | ✅ | ❌ (the repository's `ssh-cp` tool copies over SFTP) |
@@ -165,7 +167,7 @@ Checked on 2026-10-19 against Tmds.Ssh 0.26.0 ([NuGet](https://www.nuget.org/pac
 | Tracing and metrics (`ActivitySource`, `Meter`) | ✅ | ❌ |
 | Dependency injection package, file system adapters | ✅ | ❌ |
 
-Tmds.Ssh has X11 forwarding and .NET 9 and .NET 11 builds, which SshSharp does not.
+Tmds.Ssh has X11 forwarding, a .NET 9 build, and ML-DSA host keys and key files, which SshSharp does not yet.
 
 ## Install
 
