@@ -85,6 +85,8 @@ SshSharp.Extensions.DependencyInjection.SshEndpointOptions.Proxy.get -> string?
 SshSharp.Extensions.DependencyInjection.SshEndpointOptions.Proxy.set -> void
 SshSharp.Extensions.DependencyInjection.SshEndpointOptions.ReconnectDelay.get -> System.TimeSpan
 SshSharp.Extensions.DependencyInjection.SshEndpointOptions.ReconnectDelay.set -> void
+SshSharp.Extensions.DependencyInjection.SshEndpointOptions.RequirePostQuantum.get -> bool
+SshSharp.Extensions.DependencyInjection.SshEndpointOptions.RequirePostQuantum.set -> void
 SshSharp.Extensions.DependencyInjection.SshEndpointOptions.SshEndpointOptions() -> void
 SshSharp.Extensions.DependencyInjection.SshEndpointOptions.UseAgent.get -> bool?
 SshSharp.Extensions.DependencyInjection.SshEndpointOptions.UseAgent.set -> void
