@@ -59,6 +59,10 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   signed data starts with this session's identifier (and, host-bound, names this server's host key), so the signature logs in
   nowhere else. Keys held by an agent or a signer, whose signature may need the user's confirmation, a touch or a remote call, are
   still offered first and sign only for a server that accepts them.
+  Agent keys whose type SshSharp does not read itself (FIDO security keys, the ML-DSA hybrids of draft-ietf-sshm-composite-sigs
+  and their certificates) are offered as the agent lists them: the client checks neither the key nor the agent's signature, and
+  the server verifies both, as it does for any key. A server that sends `server-sig-algs` is offered them only if it
+  lists their algorithm.
 - **Passwords and password changes:** passwords go only to the server whose host key was verified, inside the encrypted
   transport. A server that answers with a password change request (RFC 4252 section 8) receives the old password again and the new
   one the application's `ChangePassword` returns; without that handler nothing more is sent. A server cannot make the client loop:

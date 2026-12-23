@@ -62,8 +62,13 @@ can be slow. `FromEnvironment()` does the same synchronously, for code that is n
 endpoint's `UseAgent` instead; see [Dependency injection: the SSH agent](../dependency-injection.md#the-ssh-agent).
 
 Agent keys work wherever key files do, including with certificates and for [signing files](../signing.md). FIDO security keys
-(`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`) work through the agent: the agent and a touch of the key make
-each signature.
+(`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ecdsa-sha2-nistp384@openssh.com`) work through the agent: the
+agent and a touch of the key make each signature.
+
+The post-quantum ML-DSA hybrid keys (`ssh-mldsa44-ed25519`, `ssh-mldsa87-p384`) and their certificates also work through an agent that
+holds them, on every target framework: the agent makes the signature and the server checks it. A server that
+sends `server-sig-algs` is offered them only if it lists their algorithm. They are from an IETF draft that can still change, and SshSharp does not yet read ML-DSA key
+files or verify ML-DSA host keys. See [Algorithms](../reference/algorithms.md#user-authentication-keys).
 
 ## Forward the agent
 

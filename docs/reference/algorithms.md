@@ -91,8 +91,14 @@ below). See [Compress a slow link](../how-to/tune-and-inspect-connections.md#com
 | Ed25519 | `ssh-ed25519` |
 | ECDSA P-256, P-384, P-521 | `ecdsa-sha2-nistp256/384/521` |
 | RSA (2048 bits or more) | `rsa-sha2-512`, `rsa-sha2-256`, as the server's `server-sig-algs` and `PubkeyAcceptedAlgorithms` allow |
-| FIDO security keys, through the agent | `sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com` |
-| OpenSSH certificates of the above | the matching `-cert-v01@openssh.com` algorithms |
+| FIDO security keys, through the agent | `sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ecdsa-sha2-nistp384@openssh.com` (OpenSSH's next release) |
+| ML-DSA hybrids, through the agent ([draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)) | `ssh-mldsa44-ed25519`, `ssh-mldsa87-p384` |
+| OpenSSH certificates of the above | the matching `-cert-v01@openssh.com` algorithms; for the ML-DSA hybrids, `ssh-mldsa44-ed25519-cert` and `ssh-mldsa87-p384-cert` |
+
+Keys held by an agent whose type SshSharp does not read itself (the FIDO and ML-DSA rows) are offered as the agent lists them: the
+agent makes the signature and the server checks it, so they work on every target framework. When the server
+sends `server-sig-algs`, they are offered only if it lists their algorithm. ML-DSA keys in files, ML-DSA host keys and external signers for them are not supported yet
+(they need the platform's ML-DSA, on .NET 10 and later). The draft can still change its names and encodings.
 
 ## Private key file encryption
 

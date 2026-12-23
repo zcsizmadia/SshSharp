@@ -32,9 +32,10 @@ internal sealed class AgentKey : SshPrivateKey
             return null;
         }
 
-        // A FIDO security-key certificate: the agent (and the key's touch) signs, the server checks the certificate and the signature, so the
-        // client never needs to look inside it. It is offered as it is, under its certificate algorithm.
-        if (keyType is "sk-ssh-ed25519-cert-v01@openssh.com" or "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com")
+        // A FIDO security-key certificate, or one for an ML-DSA hybrid key: the agent signs, the server checks the certificate and the
+        // signature, so the client never needs to look inside it. It is offered as it is, under its certificate algorithm.
+        if (keyType is "sk-ssh-ed25519-cert-v01@openssh.com" or "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com" or SshAlgorithms.SkEcdsaNistp384Cert
+            or SshAlgorithms.MlDsa44Ed25519Cert or SshAlgorithms.MlDsa87P384Cert)
         {
             return new AgentKey(agent, keyType, blob, comment, [keyType], certificate: null);
         }
@@ -66,7 +67,11 @@ internal sealed class AgentKey : SshPrivateKey
             SshAlgorithms.SshEd25519 or "ecdsa-sha2-nistp256" or "ecdsa-sha2-nistp384" or "ecdsa-sha2-nistp521" => [plainType],
 
             // FIDO security keys: the agent (and the key's touch) makes the signature; the server checks it.
-            "sk-ssh-ed25519@openssh.com" or "sk-ecdsa-sha2-nistp256@openssh.com" when certificate is null => [plainType],
+            "sk-ssh-ed25519@openssh.com" or "sk-ecdsa-sha2-nistp256@openssh.com" or SshAlgorithms.SkEcdsaNistp384 when certificate is null => [plainType],
+
+            // The ML-DSA hybrids (draft-ietf-sshm-composite-sigs): the agent makes the composite signature and the server checks it, so no
+            // local ML-DSA is needed, on any target framework.
+            SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384 when certificate is null => [plainType],
             _ => null,
         };
         if (algorithms is null)
