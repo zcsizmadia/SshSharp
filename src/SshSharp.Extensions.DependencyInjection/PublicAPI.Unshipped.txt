@@ -1,1 +1,3 @@
 #nullable enable
+SshSharp.Extensions.DependencyInjection.SshEndpointOptions.RequirePostQuantum.get -> bool
+SshSharp.Extensions.DependencyInjection.SshEndpointOptions.RequirePostQuantum.set -> void

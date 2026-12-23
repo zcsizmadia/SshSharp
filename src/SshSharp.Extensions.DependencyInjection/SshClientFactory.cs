@@ -76,6 +76,7 @@ internal sealed partial class SshClientFactory(
                     Logger = _logger,
                     AddressFamily = endpoint.AddressFamily,
                     Compression = endpoint.Compression,
+                    RequirePostQuantum = endpoint.RequirePostQuantum,
                     UseAgent = endpoint.UseAgent ?? true,
                     Agent = await AliasAgentAsync(endpoint.UseAgent, services.GetService<SshAgent>(), SshAgent.FromEnvironmentAsync, timeout.Token)
                         .ConfigureAwait(false),
@@ -125,6 +126,7 @@ internal sealed partial class SshClientFactory(
                 ConnectTimeout = endpoint.ConnectTimeout,
                 AddressFamily = endpoint.AddressFamily ?? SshAddressFamily.Any,
                 Compression = endpoint.Compression ?? false,
+                RequirePostQuantum = endpoint.RequirePostQuantum,
                 Logger = _logger,
             };
             if (endpoint.ConfigureClientOptions is { } configure)

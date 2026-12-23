@@ -19,6 +19,8 @@ order, and the first one the server also supports is used. `client.Algorithms` s
 Without platform ML-KEM (on .NET 8, or an older OS), the three `mlkem*` methods are not offered and the list starts at
 `sntrup761x25519-sha512`. `client.Algorithms.IsPostQuantum` tells whether a connection's key exchange resists a future quantum
 computer; the client logs at `Information` level when it does not.
+`RequirePostQuantum` offers only the four post-quantum methods (two of them in FIPS mode, where the platform has ML-KEM) and
+refuses a server without one ([Require a post-quantum key exchange](../how-to/algorithms-and-authentication-order.md#require-a-post-quantum-key-exchange)).
 
 Strict key exchange (`kex-strict-c-v00@openssh.com`, the fix for the Terrapin attack, CVE-2023-48795) is offered on every
 connection and used whenever the server supports it. `ext-info-c` (RFC 8308) is offered, so the server can announce

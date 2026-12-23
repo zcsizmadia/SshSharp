@@ -268,6 +268,47 @@ public sealed class JumpHostTests
     }
 
     [Test]
+    public async Task TheDestinationsRequirePostQuantum_HoldsForEveryJumpHost()
+    {
+        // The jump hosts' own options leave it off, and they offer only a classic key exchange: the chain stops at the first one.
+        await using var chain = new Chain();
+        var options = chain.Options();
+        var required = new SshClientOptions
+        {
+            UserName = options.UserName,
+            Password = TargetPassword,
+            HostKeyVerifier = options.HostKeyVerifier,
+            Proxy = options.Proxy,
+            JumpHosts = options.JumpHosts,
+            RequirePostQuantum = true,
+        };
+        await Assert.That(async () => await SshClient.ConnectAsync("target.internal", 22, required, Timeout())).Throws<SshPostQuantumRequiredException>();
+        await Assert.That(chain.Jump1.AuthAttempts).IsEmpty();
+        await Assert.That(chain.Target.AuthAttempts).IsEmpty();
+
+        // A jump host whose own list leaves no post-quantum method fails before the network is touched.
+        var connected = new List<string>();
+        var classicHop = new SshClientOptions
+        {
+            UserName = "deploy",
+            HostKeyVerifier = SshHostKeyVerifier.Pinned("SHA256:unused"),
+            Proxy = Network(connected),
+            RequirePostQuantum = true,
+            JumpHosts =
+            [
+                new SshJumpHost("j1.example.com", 22, new SshClientOptions
+                {
+                    UserName = "jump",
+                    HostKeyVerifier = SshHostKeyVerifier.Pinned("SHA256:unused"),
+                    KexAlgorithms = SshAlgorithmList.Only("curve25519-sha256"),
+                }),
+            ],
+        };
+        await Assert.That(async () => await SshClient.ConnectAsync("target.internal", 22, classicHop, Timeout())).Throws<ArgumentException>();
+        await Assert.That(connected).IsEmpty();
+    }
+
+    [Test]
     public async Task AJumpHostsOptions_CannotNestJumpHostsOrSetTheNetworkSettings()
     {
         var verifier = SshHostKeyVerifier.Pinned("SHA256:unused");

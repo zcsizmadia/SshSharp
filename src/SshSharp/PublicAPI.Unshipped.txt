@@ -1,1 +1,8 @@
 #nullable enable
+SshSharp.SshClientOptions.RequirePostQuantum.get -> bool
+SshSharp.SshClientOptions.RequirePostQuantum.init -> void
+SshSharp.SshConfigConnectOptions.RequirePostQuantum.get -> bool
+SshSharp.SshConfigConnectOptions.RequirePostQuantum.init -> void
+SshSharp.SshPostQuantumRequiredException
+SshSharp.SshPostQuantumRequiredException.ServerKeyExchangeAlgorithms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+SshSharp.SshPostQuantumRequiredException.SshPostQuantumRequiredException(string! message, System.Collections.Generic.IReadOnlyList<string!>! serverKeyExchangeAlgorithms) -> void

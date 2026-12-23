@@ -167,11 +167,12 @@ public sealed partial class SshClient : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
         ArgumentNullException.ThrowIfNull(options);
 
-        // Algorithm lists that leave nothing to offer fail here, before the network is touched (the jump hosts' too).
-        _ = options.AlgorithmPreferences ?? AlgorithmPreferences.FromOptions(options);
+        // Algorithm lists that leave nothing to offer fail here, before the network is touched (the jump hosts' too). The destination's
+        // RequirePostQuantum holds for its jump hosts: a hop with a classic key exchange would carry the destination's traffic in it.
+        _ = PreferencesOf(options, requirePostQuantum: false);
         foreach (var jump in options.JumpHosts)
         {
-            _ = jump.Options.AlgorithmPreferences ?? AlgorithmPreferences.FromOptions(jump.Options);
+            _ = PreferencesOf(jump.Options, options.RequirePostQuantum);
         }
 
         IReadOnlyList<System.Net.IPEndPoint>? local = options.LocalEndPoint is { } bind ? [bind] : null;
@@ -585,9 +586,10 @@ public sealed partial class SshClient : IAsyncDisposable
         }
     }
 
-    // measurement: the caller's, started before it made the network connection; null to measure from here.
+    // measurement: the caller's, started before it made the network connection; null to measure from here. requirePostQuantum: the
+    // destination's RequirePostQuantum, which a jump host's connection keeps even when its own options leave it off.
     private static async Task<SshClient> ConnectCoreAsync(Stream stream, SshClientOptions options, bool leaveOpen, IAsyncDisposable? owner, string? host, int port,
-        ConnectMeasurement? measurement, CancellationToken cancellationToken)
+        ConnectMeasurement? measurement, CancellationToken cancellationToken, bool requirePostQuantum = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(options);
@@ -601,7 +603,7 @@ public sealed partial class SshClient : IAsyncDisposable
         var trust = new HostKeyTrust();
         try
         {
-            transportOptions = await TransportOptionsAsync(options, host, port, logger, firstCheck, trust, cancellationToken).ConfigureAwait(false);
+            transportOptions = await TransportOptionsAsync(options, host, port, logger, firstCheck, trust, requirePostQuantum, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -674,13 +676,34 @@ public sealed partial class SshClient : IAsyncDisposable
     }
 
     /// <summary>
+    /// The algorithm preferences of <paramref name="options"/>, cut to the post-quantum key exchanges when they or
+    /// <paramref name="requirePostQuantum"/> require one.
+    /// </summary>
+    /// <exception cref="ArgumentException">A list leaves no algorithm of its kind (with RequirePostQuantum, no post-quantum key exchange).</exception>
+    private static AlgorithmPreferences PreferencesOf(SshClientOptions options, bool requirePostQuantum)
+    {
+        var preferences = options.AlgorithmPreferences ?? AlgorithmPreferences.FromOptions(options);
+        if (requirePostQuantum && !preferences.RequirePostQuantum)
+        {
+            preferences = preferences.RequiringPostQuantum();
+            if (preferences.Kex.Count == 0)
+            {
+                throw new ArgumentException(
+                    "A jump host's key exchange algorithms leave no post-quantum method, and the destination's RequirePostQuantum is on.", nameof(options));
+            }
+        }
+
+        return preferences;
+    }
+
+    /// <summary>
     /// The transport's settings: algorithm preferences (certificate host keys first when an authority is trusted) and host key checks,
     /// whose outcome goes to <paramref name="firstCheck"/> and <paramref name="trust"/>.
     /// </summary>
     private static async Task<SshTransportOptions> TransportOptionsAsync(SshClientOptions options, string? host, int port, ILogger logger,
-        FirstHostKeyCheck firstCheck, HostKeyTrust trust, CancellationToken cancellationToken)
+        FirstHostKeyCheck firstCheck, HostKeyTrust trust, bool requirePostQuantum, CancellationToken cancellationToken)
     {
-        var preferences = options.AlgorithmPreferences ?? AlgorithmPreferences.FromOptions(options);
+        var preferences = PreferencesOf(options, requirePostQuantum);
         bool prefersCertificates;
         try
         {

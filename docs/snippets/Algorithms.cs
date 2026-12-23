@@ -39,6 +39,28 @@ internal static class Algorithms
         // </algorithms-only>
     }
 
+    public static async Task RequirePostQuantumAsync(SshPrivateKey key, CancellationToken cancellationToken)
+    {
+        // <algorithms-require-post-quantum>
+        try
+        {
+            await using var client = await SshClient.ConnectAsync("example.com", 22, new SshClientOptions
+            {
+                UserName = "deploy",
+                PrivateKeys = [key],
+                HostKeyVerifier = KnownHostsVerifier.ForCurrentUser(StrictHostKeyChecking.Yes),
+                RequirePostQuantum = true, // only the post-quantum hybrids are offered
+            }, cancellationToken);
+            Console.WriteLine($"Connected with {client.Algorithms.KeyExchange}");
+        }
+        catch (SshPostQuantumRequiredException ex)
+        {
+            // Nothing was authenticated: the server has no post-quantum key exchange.
+            Console.WriteLine($"Refused: the server offers only {string.Join(", ", ex.ServerKeyExchangeAlgorithms)}");
+        }
+        // </algorithms-require-post-quantum>
+    }
+
     public static SshClientOptions Prefer(SshPrivateKey key)
     {
         // <algorithms-prefer>

@@ -95,6 +95,27 @@ public sealed class SshHostKeyException : SshException
     public SshHostKey? HostKey { get; }
 }
 
+/// <summary>
+/// The server offers no post-quantum key exchange method, and one is required (<see cref="SshClientOptions.RequirePostQuantum"/>,
+/// <see cref="SshConfigConnectOptions.RequirePostQuantum"/>). Nothing was authenticated: the connection ended during the key exchange,
+/// before any credential was sent. <see cref="ServerKeyExchangeAlgorithms"/> lists what the server offered instead.
+/// </summary>
+public sealed class SshPostQuantumRequiredException : SshException
+{
+    /// <summary>Creates an exception.</summary>
+    /// <param name="message">A description.</param>
+    /// <param name="serverKeyExchangeAlgorithms">The key exchange methods the server offered.</param>
+    public SshPostQuantumRequiredException(string message, IReadOnlyList<string> serverKeyExchangeAlgorithms)
+        : base(SshFailureReason.KeyExchangeFailed, message)
+    {
+        ArgumentNullException.ThrowIfNull(serverKeyExchangeAlgorithms);
+        ServerKeyExchangeAlgorithms = serverKeyExchangeAlgorithms;
+    }
+
+    /// <summary>The key exchange methods the server offered, none of them post-quantum (without the extension markers such as <c>ext-info-s</c>).</summary>
+    public IReadOnlyList<string> ServerKeyExchangeAlgorithms { get; }
+}
+
 /// <summary>The server refused every authentication method that was tried.</summary>
 public sealed class SshAuthenticationException : SshException
 {

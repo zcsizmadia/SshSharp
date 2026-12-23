@@ -529,6 +529,10 @@ if (!client.Algorithms.IsPostQuantum)
 }
 ```
 
+To refuse a server without a post-quantum key exchange rather than log it, set `RequirePostQuantum = true`: only the hybrids are
+offered, on every jump host and at every rekeying too, and such a server fails with `SshPostQuantumRequiredException` before
+anything is authenticated. See [Require a post-quantum key exchange](how-to/algorithms-and-authentication-order.md#require-a-post-quantum-key-exchange).
+
 [Algorithms](reference/algorithms.md) lists every algorithm, its order and whether FIPS mode keeps it.
 
 ## See also

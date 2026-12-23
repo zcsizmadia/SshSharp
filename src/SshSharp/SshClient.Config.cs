@@ -59,7 +59,8 @@ public sealed partial class SshClient
         var compression = destination && options.Compression is { } compress ? compress : hostConfig.Compression;
 
         // Before anything is sent, as ssh checks its configuration: an algorithm list that leaves nothing fails here, naming the directive.
-        var preferences = AlgorithmPreferences.FromConfig(hostConfig, compression: compression);
+        // RequirePostQuantum holds for every hop: a ProxyJump host with a classic key exchange would carry the destination's traffic in it.
+        var preferences = AlgorithmPreferences.FromConfig(hostConfig, compression: compression, requirePostQuantum: options.RequirePostQuantum);
         if (hostConfig.RefuseConnection)
         {
             // OpenSSH 10.0's RefuseConnection: a Match block rules this connection out; nothing touches the network.

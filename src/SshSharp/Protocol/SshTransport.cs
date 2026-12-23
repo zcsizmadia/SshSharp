@@ -397,7 +397,7 @@ internal sealed class SshTransport : IAsyncDisposable
             ServerHostKeyAlgorithms = serverInit.ServerHostKeyAlgorithms;
         }
 
-        var negotiated = AlgorithmNegotiator.Negotiate(clientInit, serverInit);
+        var negotiated = AlgorithmNegotiator.Negotiate(clientInit, serverInit, _options.Preferences.RequirePostQuantum);
 
         // Strict KEX is decided by the first exchange only (the markers are not repeated afterwards).
         if (initial)

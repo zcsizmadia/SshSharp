@@ -37,6 +37,12 @@ internal sealed class AlgorithmPreferences
     public bool FipsMode { get; init; }
 
     /// <summary>
+    /// Whether <see cref="Kex"/> was cut to the post-quantum hybrids (<see cref="RequiringPostQuantum"/>): a server without one then fails
+    /// the key exchange with <see cref="SshPostQuantumRequiredException"/>, at the first key exchange and at every rekeying.
+    /// </summary>
+    public bool RequirePostQuantum { get; init; }
+
+    /// <summary>
     /// The host key list as configured, which decides whether <see cref="WithCertificateHostKeysFirst"/> may reorder it; null for the
     /// defaults.
     /// </summary>
@@ -63,12 +69,16 @@ internal sealed class AlgorithmPreferences
     /// </summary>
     /// <exception cref="SshException"><c>KexAlgorithms</c>, <c>HostKeyAlgorithms</c>, <c>Ciphers</c>, <c>MACs</c> or
     /// <c>CASignatureAlgorithms</c> leaves no algorithm of its kind that SshSharp can use (<see cref="SshFailureReason.ConnectFailed"/>).</exception>
-    public static AlgorithmPreferences FromConfig(SshHostConfig config, bool fipsMode = false, bool? compression = null)
+    public static AlgorithmPreferences FromConfig(SshHostConfig config, bool fipsMode = false, bool? compression = null, bool requirePostQuantum = false)
     {
         ArgumentNullException.ThrowIfNull(config);
         var preferences = From(SshAlgorithmList.FromConfig(config.KexAlgorithms), SshAlgorithmList.FromConfig(config.HostKeyAlgorithms),
             SshAlgorithmList.FromConfig(config.Ciphers), SshAlgorithmList.FromConfig(config.Macs), SshAlgorithmList.FromConfig(config.PubkeyAcceptedAlgorithms),
             SshAlgorithmList.FromConfig(config.CASignatureAlgorithms), compression ?? config.Compression, fipsMode);
+        if (requirePostQuantum)
+        {
+            preferences = preferences.RequiringPostQuantum();
+        }
 
         // Said now, naming the directive, rather than as a negotiation failure that looks like the server's doing. An empty
         // PubkeyAcceptedAlgorithms is left out: it only means no key is offered (the connection logs that), and failing every connection
@@ -106,6 +116,10 @@ internal sealed class AlgorithmPreferences
         ArgumentNullException.ThrowIfNull(options);
         var preferences = From(options.KexAlgorithms, options.HostKeyAlgorithms, options.Ciphers, options.Macs, options.PubkeyAcceptedAlgorithms,
             options.CASignatureAlgorithms, options.Compression, options.FipsMode);
+        if (options.RequirePostQuantum)
+        {
+            preferences = preferences.RequiringPostQuantum();
+        }
 
         // Said now, with the option named, rather than as a negotiation failure that looks like the server's doing.
         const string Options = nameof(SshClientOptions) + ".";
@@ -140,7 +154,10 @@ internal sealed class AlgorithmPreferences
         {
             if (name is not null && list is { Count: 0 })
             {
-                return $"{name} leaves no {kind} algorithm";
+                // RequirePostQuantum cut the list to the hybrids: say so, since the list alone would have left classic methods.
+                return preferences.RequirePostQuantum && ReferenceEquals(list, preferences.Kex)
+                    ? $"{name} leaves no post-quantum key exchange algorithm (RequirePostQuantum is on)"
+                    : $"{name} leaves no {kind} algorithm";
             }
         }
 
@@ -271,8 +288,28 @@ internal sealed class AlgorithmPreferences
             CASignatures = CASignatures,
             HostKeySpecification = HostKeySpecification,
             FipsMode = FipsMode,
+            RequirePostQuantum = RequirePostQuantum,
         };
     }
+
+    /// <summary>
+    /// These preferences with the key exchange cut to the post-quantum hybrids (<see cref="SshAlgorithms.IsPostQuantum"/>), in their order.
+    /// The list may be left empty (a list that names none, or FIPS mode where the platform lacks ML-KEM): the callers say so, naming the
+    /// setting, before anything is sent.
+    /// </summary>
+    public AlgorithmPreferences RequiringPostQuantum() => RequirePostQuantum ? this : new()
+    {
+        Kex = [.. Kex.Where(SshAlgorithms.IsPostQuantum)],
+        HostKeys = HostKeys,
+        Ciphers = Ciphers,
+        Macs = Macs,
+        Compression = Compression,
+        PublicKeys = PublicKeys,
+        CASignatures = CASignatures,
+        HostKeySpecification = HostKeySpecification,
+        FipsMode = FipsMode,
+        RequirePostQuantum = true,
+    };
 
     // Stryker disable once Boolean : every kind has its arm, so the last one is never taken
     private static bool IsImplemented(string name, AlgorithmKind kind) => kind switch
@@ -304,10 +341,22 @@ internal sealed record NegotiatedAlgorithms(
 /// <summary>Picks algorithms per RFC 4253 section 7.1: the first algorithm in the client's list that the server also offers.</summary>
 internal static class AlgorithmNegotiator
 {
-    public static NegotiatedAlgorithms Negotiate(KexInitMessage client, KexInitMessage server)
+    /// <param name="client">The client's KEXINIT.</param>
+    /// <param name="server">The server's KEXINIT.</param>
+    /// <param name="requirePostQuantum">Whether the client offered only post-quantum methods because one is required: a server without one
+    /// then fails with <see cref="SshPostQuantumRequiredException"/>, which says so, rather than as a plain mismatch.</param>
+    public static NegotiatedAlgorithms Negotiate(KexInitMessage client, KexInitMessage server, bool requirePostQuantum = false)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(server);
+
+        if (requirePostQuantum && TryPick(client.KexAlgorithms, server.KexAlgorithms, IsRealKex) is null)
+        {
+            IReadOnlyList<string> offered = [.. server.KexAlgorithms.Where(IsRealKex)];
+            throw new SshPostQuantumRequiredException(
+                $"The server offers no post-quantum key exchange, and one is required (RequirePostQuantum). Server offered: {string.Join(',', offered)}.",
+                offered);
+        }
 
         var kex = Pick("key exchange", client.KexAlgorithms, server.KexAlgorithms, IsRealKex);
         var hostKey = Pick("host key", client.ServerHostKeyAlgorithms, server.ServerHostKeyAlgorithms);

@@ -104,7 +104,8 @@ public sealed partial class SshClient
                 (stream, owner) = await TunnelAsync(via, jump.Host, jump.Port, ownsVia: true, deadline.Token).ConfigureAwait(false);
             }
 
-            var client = await ConnectCoreAsync(stream, jump.Options, leaveOpen: false, owner, jump.Host, jump.Port, measurement, deadline.Token)
+            var client = await ConnectCoreAsync(stream, jump.Options, leaveOpen: false, owner, jump.Host, jump.Port, measurement, deadline.Token,
+                    destination.RequirePostQuantum)
                 .ConfigureAwait(false);
             owner = null; // the client owns it now
             return client;

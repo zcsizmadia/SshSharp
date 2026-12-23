@@ -128,7 +128,12 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
 - **Post-quantum key exchange:** `mlkem768x25519-sha256` and the FIPS-compatible `mlkem768nistp256-sha256` and
   `mlkem1024nistp384-sha384` use the platform's ML-KEM (on .NET 10 and later where the OS provides it), and
   `sntrup761x25519-sha512` a managed sntrup761 (everywhere; see the [cryptography review](crypto-review.md)). Both check the
-  server's reply length exactly and still reject low-order X25519 points, so neither is weaker than curve25519 alone.
+  server's reply length exactly and still reject low-order X25519 points, so neither is weaker than curve25519 alone. By default a
+  server without a hybrid still gets a classic method (logged, and shown by `IsPostQuantum`), so recorded traffic to it could be
+  decrypted by a future quantum computer. `RequirePostQuantum` (opt-in) offers only the hybrids: such a server fails the key
+  exchange before the user name or any credential is sent, at every rekeying too (a server cannot fall back later), and on every
+  jump host or ProxyJump host, whose key exchange carries the destination's traffic. It covers the key exchange only: host key and
+  user signatures stay classic, so a quantum computer at connection time could still impersonate a server or a user.
 - **Server-chosen Diffie-Hellman groups (`diffie-hellman-group-exchange-sha256`):** the server picks the prime and generator.
   They are covered by the exchange hash the server signs, so a man in the middle cannot substitute a weak group; only the server
   can, and a malicious server holds the session keys anyway. The checks guard against a server with a broken or weak group,
