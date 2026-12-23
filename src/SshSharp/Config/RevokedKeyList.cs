@@ -391,14 +391,11 @@ internal sealed class RevokedKeyList
     {
         var authority = section.ReadString().ToArray();
         section.ReadString(); // reserved
-        if (authority.Length > 0)
+        // A key blob (any type: ssh checks it parses; a type this library cannot verify still names the authority exactly). Not a
+        // certificate: no certificate is signed by one, so the section would revoke nothing while appearing to.
+        if (authority.Length > 0 && SshCertificate.IsCertificateAlgorithm(new KrlReader(authority).ReadUtf8String()))
         {
-            // A key blob (any type: ssh checks it parses; a type this library cannot verify still names the authority exactly). Not a
-            // certificate: no certificate is signed by one, so the section would revoke nothing while appearing to.
-            if (SshCertificate.IsCertificateAlgorithm(new KrlReader(authority).ReadUtf8String()))
-            {
-                throw new FormatException("A KRL names a certificate as a certificate authority.");
-            }
+            throw new FormatException("A KRL names a certificate as a certificate authority.");
         }
 
         var revocations = new CertificateRevocations(authority.Length == 0 ? null : authority);
