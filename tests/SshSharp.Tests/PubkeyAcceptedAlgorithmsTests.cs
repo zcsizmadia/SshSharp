@@ -45,7 +45,8 @@ public sealed class PubkeyAcceptedAlgorithmsTests : IDisposable
     [Arguments("PubkeyAcceptedKeyTypes ssh-ed25519,ssh-rsa,ssh-dss", "ssh-ed25519")] // the old name; SHA-1 ssh-rsa is never used
     [Arguments("PubkeyAcceptedAlgorithms ssh-ed25519*", "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519")] // wildcards, as ssh expands them
     [Arguments("PubkeyAcceptedAlgorithms rsa-sha2-256,rsa-sha2-512", "rsa-sha2-256,rsa-sha2-512")]
-    [Arguments("PubkeyAcceptedAlgorithms -*-cert-v01@openssh.com,sk-*,ecdsa-*", "ssh-ed25519,rsa-sha2-512,rsa-sha2-256")]
+    [Arguments("PubkeyAcceptedAlgorithms -*-cert-v01@openssh.com,sk-*,ecdsa-*", "ssh-mldsa44-ed25519-cert,ssh-mldsa87-p384-cert,ssh-ed25519")] // the ML-DSA certificates end in -cert only
+    [Arguments("PubkeyAcceptedAlgorithms -*-cert*,sk-*,ecdsa-*,ssh-mldsa*", "ssh-ed25519,rsa-sha2-512,rsa-sha2-256")]
     [Arguments("PubkeyAcceptedAlgorithms ^rsa-sha2-256", "rsa-sha2-256,ssh-ed25519-cert-v01@openssh.com")]
     public async Task TheConfigListResolves_AsSshAssemblesIt(string line, string expected)
     {

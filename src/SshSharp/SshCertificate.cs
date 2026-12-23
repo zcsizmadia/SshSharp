@@ -184,6 +184,12 @@ public sealed class SshCertificate
     /// </summary>
     internal static string BaseAlgorithm(string certificateAlgorithm)
     {
+        // The ML-DSA hybrids name their certificates with a plain -cert (draft-ietf-sshm-composite-sigs), signed as the plain algorithm.
+        if (certificateAlgorithm is SshAlgorithms.MlDsa44Ed25519Cert or SshAlgorithms.MlDsa87P384Cert)
+        {
+            return certificateAlgorithm[..^"-cert".Length];
+        }
+
         if (!IsCertificateAlgorithm(certificateAlgorithm))
         {
             return certificateAlgorithm;
@@ -197,6 +203,7 @@ public sealed class SshCertificate
     internal static string CertificateKeyType(string certificateAlgorithm) => BaseAlgorithm(certificateAlgorithm) switch
     {
         SshAlgorithms.RsaSha2_256 or SshAlgorithms.RsaSha2_512 => "ssh-rsa" + Suffix,
+        SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384 => BaseAlgorithm(certificateAlgorithm) + "-cert",
         // Stryker disable once Logical,String : only security-key names end in the domain once the suffix is off, and they start with sk-
         var sk when sk.StartsWith("sk-", StringComparison.Ordinal) && sk.EndsWith(OpenSshDomain, StringComparison.Ordinal) => sk[..^OpenSshDomain.Length] + Suffix,
         var other => other + Suffix,

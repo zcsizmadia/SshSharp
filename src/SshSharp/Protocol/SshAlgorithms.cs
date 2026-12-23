@@ -61,6 +61,15 @@ internal static class SshAlgorithms
     public const string RsaSha2_512 = "rsa-sha2-512";
     public const string RsaSha2_256 = "rsa-sha2-256";
 
+    // Keys an agent signs with that SshSharp does not read itself (draft-ietf-sshm-composite-sigs; OpenSSH's FIDO P-384 keys). The ML-DSA
+    // certificate names end in -cert, not -cert-v01@openssh.com, and are both the key type and the signature algorithm.
+    public const string MlDsa44Ed25519 = "ssh-mldsa44-ed25519";
+    public const string MlDsa87P384 = "ssh-mldsa87-p384";
+    public const string MlDsa44Ed25519Cert = "ssh-mldsa44-ed25519-cert";
+    public const string MlDsa87P384Cert = "ssh-mldsa87-p384-cert";
+    public const string SkEcdsaNistp384 = "sk-ecdsa-sha2-nistp384@openssh.com";
+    public const string SkEcdsaNistp384Cert = "sk-ecdsa-sha2-nistp384-cert-v01@openssh.com";
+
     // Compression
     public const string CompressionNone = "none";
 
@@ -120,9 +129,9 @@ internal static class SshAlgorithms
     [
         "ssh-ed25519-cert-v01@openssh.com", "ecdsa-sha2-nistp256-cert-v01@openssh.com", "ecdsa-sha2-nistp384-cert-v01@openssh.com",
         "ecdsa-sha2-nistp521-cert-v01@openssh.com", "sk-ssh-ed25519-cert-v01@openssh.com", "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com",
-        "rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com",
-        SshEd25519, EcdsaNistp256, EcdsaNistp384, EcdsaNistp521, "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com", RsaSha2_512,
-        RsaSha2_256,
+        SkEcdsaNistp384Cert, "rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com", MlDsa44Ed25519Cert, MlDsa87P384Cert,
+        SshEd25519, EcdsaNistp256, EcdsaNistp384, EcdsaNistp521, "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com", SkEcdsaNistp384,
+        RsaSha2_512, RsaSha2_256, MlDsa44Ed25519, MlDsa87P384,
     ];
 
     private static readonly bool HardwareAes = System.Runtime.Intrinsics.X86.Aes.IsSupported || System.Runtime.Intrinsics.Arm.Aes.IsSupported;

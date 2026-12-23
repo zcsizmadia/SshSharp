@@ -107,8 +107,44 @@ public sealed class AgentTests : IDisposable
     }
 
     [Test]
+    public async Task MlDsaHybridAndP384SecurityKeys_AreOffered_ForTheAgentToSign()
+    {
+        // draft-ietf-sshm-composite-sigs and OpenSSH's FIDO P-384 keys: the agent makes the signature and the server checks it, so the
+        // client offers them, plain or certified, without reading the key, on every target framework.
+        await using var agent = new FakeAgent();
+        string[] types =
+        [
+            "ssh-mldsa44-ed25519", "ssh-mldsa87-p384", "ssh-mldsa44-ed25519-cert", "ssh-mldsa87-p384-cert",
+            "sk-ecdsa-sha2-nistp384@openssh.com", "sk-ecdsa-sha2-nistp384-cert-v01@openssh.com",
+        ];
+        foreach (var type in types)
+        {
+            agent.RawIdentities.Add(Blob(w => { w.WriteString(type); w.WriteString(new byte[64]); }));
+        }
+
+        var keys = await new SshAgent(agent.Path).GetKeysAsync(Timeout());
+        await Assert.That(keys.Select(k => k.KeyType)).IsEquivalentTo(types, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+
+        // Each under its own name; server-sig-algs lists the plain ones, which a certificate's plain algorithm must be among.
+        var extensions = new Dictionary<string, string> { ["server-sig-algs"] = "ssh-ed25519,ssh-mldsa44-ed25519,ssh-mldsa87-p384,sk-ecdsa-sha2-nistp384@openssh.com" };
+        for (var i = 0; i < types.Length; i++)
+        {
+            await Assert.That(SshUserAuth.ChooseSignatureAlgorithm(keys[i], extensions)).IsEqualTo(types[i]);
+        }
+
+        // A server that does not list them is not offered them, and PubkeyAcceptedAlgorithms can name them.
+        var older = new Dictionary<string, string> { ["server-sig-algs"] = "ssh-ed25519,rsa-sha2-512" };
+        await Assert.That(SshUserAuth.ChooseSignatureAlgorithm(keys[0], older)).IsNull();
+        await Assert.That(() => new SshClientOptions { UserName = "u", HostKeyVerifier = SshHostKeyVerifier.Pinned("SHA256:x"),
+            PubkeyAcceptedAlgorithms = SshAlgorithmList.Only("ssh-mldsa44-ed25519", "ssh-mldsa87-p384-cert") }).ThrowsNothing();
+    }
+
+    [Test]
     [Arguments("sk-ssh-ed25519-cert-v01@openssh.com", "sk-ssh-ed25519@openssh.com")]
     [Arguments("sk-ecdsa-sha2-nistp256-cert-v01@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")]
+    [Arguments("sk-ecdsa-sha2-nistp384-cert-v01@openssh.com", "sk-ecdsa-sha2-nistp384@openssh.com")]
+    [Arguments("ssh-mldsa44-ed25519-cert", "ssh-mldsa44-ed25519")]
+    [Arguments("ssh-mldsa87-p384-cert", "ssh-mldsa87-p384")]
     public async Task ASecurityKeyCertificate_SignsThroughTheAgent_UnderItsPlainAlgorithm(string certificateType, string plainAlgorithm)
     {
         // The agent signs with the certificate's plain security-key algorithm (the name keeps its @openssh.com domain); the client must
@@ -133,6 +169,9 @@ public sealed class AgentTests : IDisposable
     [Arguments("rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-512")]
     [Arguments("sk-ssh-ed25519-cert-v01@openssh.com", "sk-ssh-ed25519@openssh.com")]
     [Arguments("sk-ecdsa-sha2-nistp256-cert-v01@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")]
+    [Arguments("sk-ecdsa-sha2-nistp384-cert-v01@openssh.com", "sk-ecdsa-sha2-nistp384@openssh.com")]
+    [Arguments("ssh-mldsa44-ed25519-cert", "ssh-mldsa44-ed25519")]
+    [Arguments("ssh-mldsa87-p384-cert", "ssh-mldsa87-p384")]
     public async Task CertificateAlgorithms_MapToTheirPlainAlgorithm_AndBack(string certificate, string plain)
     {
         await Assert.That(SshCertificate.BaseAlgorithm(certificate)).IsEqualTo(plain);
