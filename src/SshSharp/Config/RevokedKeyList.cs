@@ -258,7 +258,10 @@ internal sealed class RevokedKeyList
         var list = new RevokedKeyList(isKrl: false);
         foreach (var raw in text.Split('\n'))
         {
-            var line = raw.Trim();
+            // ssh reads each line as a C string: it ends at a NUL. Kept whole, the bytes after it would make the key unreadable, and a
+            // key line that cannot be read is skipped, leaving the key the line revokes accepted.
+            var nul = raw.IndexOf('\0', StringComparison.Ordinal);
+            var line = (nul < 0 ? raw : raw[..nul]).Trim();
             if (line.Length == 0 || line[0] == '#')
             {
                 continue;
@@ -390,8 +393,12 @@ internal sealed class RevokedKeyList
         section.ReadString(); // reserved
         if (authority.Length > 0)
         {
-            // A key blob (any type: ssh checks it parses; a type this library cannot verify still names the authority exactly).
-            new KrlReader(authority).ReadString();
+            // A key blob (any type: ssh checks it parses; a type this library cannot verify still names the authority exactly). Not a
+            // certificate: no certificate is signed by one, so the section would revoke nothing while appearing to.
+            if (SshCertificate.IsCertificateAlgorithm(new KrlReader(authority).ReadUtf8String()))
+            {
+                throw new FormatException("A KRL names a certificate as a certificate authority.");
+            }
         }
 
         var revocations = new CertificateRevocations(authority.Length == 0 ? null : authority);

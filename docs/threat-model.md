@@ -28,7 +28,9 @@ keys the agent already holds, mistyped `RemoteForward` lines, and certificate op
 `RequirePostQuantum` (on every jump host and at rekeying), sessions started as `ssh_config` says (`SendEnv` only for the variables
 the application passes, `SetEnv`, `RequestTTY`, `RemoteCommand`), agent keys SshSharp offers without reading them (the ML-DSA hybrids
 and FIDO P-384 keys), special files as upload sources, a `CLOSE` the server refuses after an upload, `CHANNEL_OPEN_FAILURE` for
-a channel already open, and the rate limit on log entries for refused agent requests.
+a channel already open, the rate limit on log entries for refused agent requests, `Match` criteria that cannot be evaluated,
+the modes `known_hosts` and `~/.ssh` are written with, NULs in revoked-key lists, KRL authorities that are certificates, and
+certificate principals in allowed-signers checks.
 
 ## Trusted
 
@@ -510,6 +512,8 @@ connection, but not read or change it: each host's key is verified end to end, b
   rather than silently dropping a restriction. A `cert-authority` line accepts only user certificates it issued, within their
   validity, for a principal the certificate names and the line allows, and without critical options: a certificate its authority
   restricted (`force-command`, `source-address`) cannot sign files or commits.
+- A certificate principal with a comma or a wildcard (`*`, `?`) is ignored. Split on commas, as `ssh-keygen -Y find-principals`
+  output often is, it would read as several names, and a line allowing `*@example.com` would vouch for one it does not allow.
 
 ### Certificates the application checks or issues
 
@@ -625,6 +629,9 @@ connection, but not read or change it: each host's key is verified end to end, b
 `ssh_config` can run local commands (`Match exec`, `ProxyCommand`, `KnownHostsCommand`), as in OpenSSH.
 
 - `Match exec` runs nothing unless the application opts in with an exec runner.
+- `Match exec` runs only while the criteria before it on the line hold, as in OpenSSH. A criterion the library cannot evaluate
+  (`version`, or `sessiontype` and `command` when the caller has not described the session) ends the line there, so a later `exec`
+  does not run.
 - `ProxyCommand` runs by default, as with `ssh`. Applications that load configurations they do not control can turn it off
   with `SshConfigConnectOptions.AllowProxyCommand = false`.
 - Host and user names from the caller, which may be untrusted input, go into those commands (`%h`, `%n`, `%r`). Names with shell

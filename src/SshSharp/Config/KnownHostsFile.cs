@@ -239,16 +239,26 @@ public sealed class KnownHostsFile
         return sb.ToString();
     }
 
-    /// <summary>Saves the file, replacing it atomically and creating the directory if needed.</summary>
+    /// <summary>
+    /// Saves the file, replacing it atomically and creating the directory if needed (0700 on Unix, as ssh creates ~/.ssh). The file is
+    /// written private (0600 on Unix) and then gets the mode of the one it replaces. A symbolic link at <paramref name="path"/> stays in
+    /// place: the file it leads to is replaced.
+    /// </summary>
     public async Task SaveAsync(string path, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var temp = PrepareTemp(path);
+        var target = Target(path);
+        var temp = PrepareTemp(target);
         try
         {
-            await File.WriteAllTextAsync(temp, ToString(), cancellationToken).ConfigureAwait(false);
-            KeepMode(path, temp);
-            for (var attempt = 1; !TryReplace(temp, path, attempt); attempt++)
+            var stream = CreateTemp(temp);
+            await using (stream.ConfigureAwait(false))
+            {
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(ToString()), cancellationToken).ConfigureAwait(false);
+            }
+
+            KeepMode(target, temp);
+            for (var attempt = 1; !TryReplace(temp, target, attempt); attempt++)
             {
                 await Task.Delay(ReplaceRetryDelay * attempt, cancellationToken).ConfigureAwait(false);
             }
@@ -281,6 +291,31 @@ public sealed class KnownHostsFile
         }
     }
 
+    /// <summary>
+    /// The file a save replaces: where a symbolic link at <paramref name="path"/> finally leads, so that the link stays a link (one into a
+    /// dotfiles repository, say) and the file it points to is rewritten.
+    /// </summary>
+    private static string Target(string path)
+    {
+        var full = Path.GetFullPath(path);
+        return new FileInfo(full).LinkTarget is null ? full : File.ResolveLinkTarget(full, returnFinalTarget: true)?.FullName ?? full;
+    }
+
+    /// <summary>
+    /// Creates the temporary file private from the start (0600 on Unix), so that a known_hosts file kept private is never readable by
+    /// others while it is written; <see cref="KeepMode"/> then gives it the mode of the file it replaces.
+    /// </summary>
+    private static FileStream CreateTemp(string temp)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(temp, options);
+    }
+
     /// <summary>The rewritten file keeps the permissions of the one it replaces (a 0600 known_hosts stays 0600).</summary>
     private static void KeepMode(string path, string temp)
     {
@@ -290,16 +325,24 @@ public sealed class KnownHostsFile
         }
     }
 
-    /// <summary>Saves the file, replacing it atomically and creating the directory if needed.</summary>
+    /// <summary>
+    /// Saves the file, replacing it atomically and creating the directory if needed, as <see cref="SaveAsync(string, CancellationToken)"/>
+    /// does.
+    /// </summary>
     public void Save(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var temp = PrepareTemp(path);
+        var target = Target(path);
+        var temp = PrepareTemp(target);
         try
         {
-            File.WriteAllText(temp, ToString());
-            KeepMode(path, temp);
-            for (var attempt = 1; !TryReplace(temp, path, attempt); attempt++)
+            using (var stream = CreateTemp(temp))
+            {
+                stream.Write(Encoding.UTF8.GetBytes(ToString()));
+            }
+
+            KeepMode(target, temp);
+            for (var attempt = 1; !TryReplace(temp, target, attempt); attempt++)
             {
                 // Stryker disable once Arithmetic : the back-off shows only in timing
                 Thread.Sleep(ReplaceRetryDelay * attempt);
@@ -366,7 +409,7 @@ public sealed class KnownHostsFile
 
     private static async Task<KnownHostsEntry> AppendAsync(string path, KnownHostsEntry entry, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
 
         // Start on a new line if the file does not end with one (a hand-edited file).
         var prefix = File.Exists(path) && EndsWithoutNewline(path) ? "\n" : string.Empty;
@@ -390,8 +433,24 @@ public sealed class KnownHostsFile
     private static string PrepareTemp(string path)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        Directory.CreateDirectory(directory);
+        CreateDirectory(directory);
         return Path.Join(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+    }
+
+    /// <summary>
+    /// Creates a missing directory for the file private (0700 on Unix), as ssh creates ~/.ssh, so that other users cannot list it or
+    /// read what is put there later. An existing directory is left as it is.
+    /// </summary>
+    private static void CreateDirectory(string directory)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(directory);
+        }
+        else if (!Directory.Exists(directory))
+        {
+            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
     }
 
     private static Line ParseLine(string raw)

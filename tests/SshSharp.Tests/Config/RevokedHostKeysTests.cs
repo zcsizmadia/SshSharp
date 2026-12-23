@@ -134,6 +134,17 @@ public sealed class RevokedHostKeysTests : IDisposable
     }
 
     [Test]
+    public async Task AKeyListLine_EndsAtANulByte_AsSshReadsIt()
+    {
+        // ssh reads each line as a C string, so whatever follows a NUL is not part of it: the key before it is still revoked.
+        var key = FakeHostKey.Ed25519();
+        var other = FakeHostKey.Ecdsa(256);
+        var list = RevokedKeyList.Parse(Encoding.UTF8.GetBytes($"{Line(key.Blob)}\0trailing junk\n\0{Line(other.Blob)}\n"));
+        await Assert.That(list.IsRevoked(key.Blob, null)).IsTrue();
+        await Assert.That(list.IsRevoked(other.Blob, null)).IsFalse(); // a line that starts with a NUL is empty
+    }
+
+    [Test]
     public async Task AKeyList_RevokesACertificatesKeyOrItsAuthority()
     {
         var key = FakeHostKey.Ed25519();
@@ -335,6 +346,9 @@ public sealed class RevokedHostKeysTests : IDisposable
             (new Krl().Section(2, w => w.WriteUInt32(100)).Build(), "A KRL field runs past the end of its section."),
             (new Krl().Build()[..20], "The KRL is truncated."),
             (new Krl().Certificates([0, 0]).Build(), "The KRL is truncated."), // an authority that is not a key blob
+            // A certificate as the authority: no certificate is signed by one, so its revocations would silently apply to nothing.
+            (new Krl().Certificates(TestKeys.Certificate(_authority, key.Blob, SshCertificateType.Host, [Host]), (0x20, w => { w.WriteUInt64(1); w.WriteUInt64(9); })).Build(),
+                "A KRL names a certificate as a certificate authority."),
             (new Krl().Certificates(authority, (0x20, w => w.WriteUInt64(0))).Build(), "A KRL revokes serial 0 or has an empty serial range."),
             (new Krl().Certificates(authority, (0x21, w => { w.WriteUInt64(1); w.WriteUInt64(2); w.WriteByte(0); })).Build(), "Trailing data in a KRL serial range."),
             (new Krl().Certificates(authority, (0x22, w => { w.WriteUInt64(1); w.WriteMpint(new byte[] { 0x01 }); w.WriteByte(0); })).Build(),

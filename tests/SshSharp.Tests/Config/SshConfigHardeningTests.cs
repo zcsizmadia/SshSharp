@@ -175,6 +175,20 @@ public class SshConfigHardeningTests
     }
 
     [Test]
+    [Arguments("Match version 9.9 exec \"check\"\n Port 5\n")]
+    [Arguments("Match !version 9.9 exec \"check\"\n Port 5\n")]
+    [Arguments("Match sessiontype shell exec \"check\"\n Port 5\n")]
+    [Arguments("Match all command uptime exec \"check\"\n Port 5\n")]
+    public async Task ExecAfterACriterionThatCannotBeEvaluated_DoesNotRun(string config)
+    {
+        // The block can never apply, so its command must not run: ssh runs exec only while the criteria before it hold.
+        var ran = new List<string>();
+        var options = new SshConfigResolveOptions { LocalUser = "l", HomeDirectory = "/h", ExecMatcher = (c, _) => { ran.Add(c); return ValueTask.FromResult(true); } };
+        await Assert.That(Resolve(config, "a", options).Port).IsEqualTo(22);
+        await Assert.That(ran).IsEmpty();
+    }
+
+    [Test]
     public async Task SingleQuotedArguments_KeepTheirSpaces()
     {
         var c = Resolve("Host *\n IdentityFile '~/My Keys/id'\n IdentityFile \"/a b/c\"\n", "a");
