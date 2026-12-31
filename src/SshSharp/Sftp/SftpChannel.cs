@@ -294,24 +294,35 @@ internal sealed class SftpChannel : IAsyncDisposable
         }
         catch (Exception ex) when (sent && orphaned is not null && (ex is OperationCanceledException || IsTimeout(ex)))
         {
-            // The server will still answer: hand the reply over when it does (the session failing completes it with an exception).
+            // The server will still answer: hand the reply over when it does. The session failing completes it with an exception instead,
+            // which nobody waits for any more: it is observed here.
             _ = reply.Task.ContinueWith(
                 done =>
                 {
-                    using var orphan = done.Result;
-                    orphaned(orphan);
+                    if (done.Exception is null)
+                    {
+                        using var orphan = done.Result;
+                        orphaned(orphan);
+                    }
                 },
-                CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             throw;
         }
         catch
         {
             // Cancelled or failed: the reply, if it still comes, is dropped (an unknown id is ignored). One that came already, or comes
-            // while the request is being forgotten, has nobody to read it: its buffer goes back to the pool.
+            // while the request is being forgotten, has nobody to read it: its buffer goes back to the pool. Nor has the exception a failing
+            // session completes it with (this request may have failed first, in its send): it is observed here.
             _pending.TryRemove(id, out _);
             _ = reply.Task.ContinueWith(
-                static done => done.Result.Dispose(),
-                CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                static done =>
+                {
+                    if (done.Exception is null)
+                    {
+                        done.Result.Dispose();
+                    }
+                },
+                CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             throw;
         }
     }
