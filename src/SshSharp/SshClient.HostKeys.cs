@@ -180,8 +180,8 @@ public sealed partial class SshClient
     {
         try
         {
-            VerifyingKey.Parse(blob);
-            return true;
+            // An ML-DSA hybrid where the platform has no ML-DSA: its proof could not be checked, and would cancel the whole update.
+            return VerifyingKey.Parse(blob).CanVerify;
         }
         catch (SshProtocolException)
         {
