@@ -16,6 +16,10 @@ order, and the first one the server also supports is used. `client.Algorithms` s
 | `diffie-hellman-group-exchange-sha256` | Finite-field DH in a group the server picks (RFC 4419), for servers with nothing better, often older network equipment. The client asks for 2048 to 8192 bits, preferring a size that matches the cipher as OpenSSH does (3072 bits with `aes128-gcm@openssh.com`, 8192 with 256-bit ciphers or an `hmac-sha2-*` MAC), and checks the server's group before using it (see the [threat model](../threat-model.md)). With an 8192-bit group a connection takes about 0.9 s. | No: the server picks the group, and SP 800-56A rev. 3 approves only fixed safe-prime groups |
 | `diffie-hellman-group16-sha512`, `diffie-hellman-group18-sha512`, `diffie-hellman-group14-sha256` | Finite-field DH in the fixed 4096, 8192 and 2048-bit groups of RFC 3526, last, in OpenSSH's order. | Yes |
 
+The [OpenSSH 10.7 release notes](https://www.openssh.com/txt/release-10.7) announce that the release after it turns finite-field
+Diffie-Hellman off by default in `ssh` (it already is in `sshd`), and elliptic curve Diffie-Hellman below 384 bits off by default in
+`sshd`. SshSharp still offers them, for servers with nothing better; `KexAlgorithms -diffie-hellman-*` removes the finite-field ones.
+
 Without platform ML-KEM (on .NET 8, or an older OS), the three `mlkem*` methods are not offered and the list starts at
 `sntrup761x25519-sha512`. `client.Algorithms.IsPostQuantum` tells whether a connection's key exchange resists a future quantum
 computer; the client logs at `Information` level when it does not.
@@ -80,7 +84,9 @@ switches and appliances offer. A server that offers both always gets an `-etm` M
 | `none` | The default. | Yes |
 | `zlib@openssh.com` | OpenSSH's delayed compression: zlib, started with the first packet after the server accepts the user's authentication, in both directions, and kept for the rest of the connection. Offered only when `SshClientOptions.Compression` (or `Compression yes` in `ssh_config`) turns it on, before `none`, as `ssh -C` does. What SshSharp sends is Huffman-coded only, as OpenSSH does; on .NET 8 SshSharp does not compress what it sends and offers `none` for that direction. | Yes: zlib is not a cryptographic algorithm |
 
-Compression is off by default, as in OpenSSH: it costs CPU, helps only on slow links with compressible data, and makes packet
+A future OpenSSH release starts to remove compression, first by turning it off by default in `sshd` (announced in the
+[10.7 release notes](https://www.openssh.com/txt/release-10.7), which recommend that applications compress their own data). A server
+that does not offer it is no error: the connection is then not compressed. Compression is off by default, as in OpenSSH: it costs CPU, helps only on slow links with compressible data, and makes packet
 lengths depend on the content (see the [threat model](../threat-model.md#compression)). Each key re-exchange that negotiates it
 starts new zlib streams, as OpenSSH does; one that negotiates `none` turns compression off. A packet must inflate to less than
 256 KiB, or the connection fails with a protocol error. Plain `zlib`, which compresses from the first packet, is not supported (see
@@ -93,7 +99,7 @@ below). See [Compress a slow link](../how-to/tune-and-inspect-connections.md#com
 | Ed25519 | `ssh-ed25519` |
 | ECDSA P-256, P-384, P-521 | `ecdsa-sha2-nistp256/384/521` |
 | RSA (2048 bits or more) | `rsa-sha2-512`, `rsa-sha2-256`, as the server's `server-sig-algs` and `PubkeyAcceptedAlgorithms` allow |
-| FIDO security keys, through the agent | `sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ecdsa-sha2-nistp384@openssh.com` (OpenSSH's next release) |
+| FIDO security keys, through the agent | `sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ecdsa-sha2-nistp384@openssh.com` (OpenSSH 10.7) |
 | ML-DSA hybrids, through the agent ([draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)) | `ssh-mldsa44-ed25519`, `ssh-mldsa87-p384` |
 | OpenSSH certificates of the above | the matching `-cert-v01@openssh.com` algorithms; for the ML-DSA hybrids, `ssh-mldsa44-ed25519-cert` and `ssh-mldsa87-p384-cert` |
 
@@ -143,8 +149,8 @@ A server that offers nothing else fails the connection with `SshFailureReason.Ke
   `ArgumentException`, and only `Remove` takes wildcards. See
   [Choose algorithms and authentication methods](../how-to/algorithms-and-authentication-order.md).
 - **Host keys:** with the default `HostKeyAlgorithms` or a `+`, `-` or `^` change to it, the algorithms of the key types known for
-  the host are asked for first <span class="badge text-bg-primary">1.5</span>, and before them the certificate algorithms when a certificate authority is trusted for
-  the host. A plain list is used as written, as in `ssh`. (`^` lists are reordered since 1.5, as in OpenSSH 10.7.) See
+  the host are asked for first <span class="badge text-bg-primary">1.5</span>, and before them the certificate algorithms when a
+  certificate authority is trusted for the host. A plain list is used as written, as in `ssh`. (`^` lists are reordered since 1.5, as in OpenSSH 10.7.) See
   [Servers with several host keys](../how-to/verify-host-keys.md#servers-with-several-host-keys).
 - **Certificate authorities:** `SshClientOptions.CASignatureAlgorithms` (`CASignatureAlgorithms` in `ssh_config`) lists the
   [signature algorithms](#certificate-authority-signatures) an authority may have signed a host certificate with, in the same four

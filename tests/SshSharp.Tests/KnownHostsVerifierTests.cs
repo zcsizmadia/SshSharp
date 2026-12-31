@@ -475,7 +475,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
     [Arguments(false)]
     public async Task ARevokedLineWithoutAPort_FromKnownHostsCommand_RefusesTheKey(bool onlyWhenAskedWithoutThePort)
     {
-        // As OpenSSH master: on another port the command is also asked for the host without it, to find revoked keys. A command that
+        // As OpenSSH 10.7: on another port the command is also asked for the host without it, to find revoked keys. A command that
         // prints everything it knows shows the line the first time.
         var key = Ed25519Key();
         var trusted = Line("[server.example]:2222", key);

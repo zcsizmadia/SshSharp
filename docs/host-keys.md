@@ -30,7 +30,7 @@ still log in, but no Kerberos ticket is delegated), forwards no agent, and forwa
 `DynamicForward` nor any asked for later, which throw `SshHostKeyException`. A warning is logged. See
 [Verify host keys](how-to/verify-host-keys.md#a-changed-key-under-no). `@revoked` entries
 reject a key in every mode, and one written without a port (`@revoked server.example <key>`) rejects it on every port of the
-host, as in OpenSSH master, in its next release
+host, as in OpenSSH 10.7
 ([d62150ded3](https://github.com/openssh/openssh-portable/commit/d62150ded3)). `@cert-authority`
 entries accept host certificates signed by that authority for the host (one that cannot be used falls back to its plain key,
 [as in `ssh`](#host-certificates-that-cannot-be-used)). The `known_hosts` format is fully supported:

@@ -30,7 +30,9 @@ the application passes, `SetEnv`, `RequestTTY`, `RemoteCommand`), agent keys Ssh
 and FIDO P-384 keys), special files as upload sources, a `CLOSE` the server refuses after an upload, `CHANNEL_OPEN_FAILURE` for
 a channel already open, the rate limit on log entries for refused agent requests, `Match` criteria that cannot be evaluated,
 the modes `known_hosts` and `~/.ssh` are written with, NULs in revoked-key lists, KRL authorities that are certificates, and
-certificate principals in allowed-signers checks. The 1.5.0 review added: the host key order that follows the keys already known, and `StreamLocalBindUnlink`, which now removes only sockets, and the depth limit of SCP directory transfers.
+certificate principals in allowed-signers checks. The 1.5.0 review compared the client with
+OpenSSH 10.7 and added: the host key order that follows the keys already known, `StreamLocalBindUnlink`, which now removes only
+sockets, and the depth limit of SCP directory transfers.
 
 ## Trusted
 
@@ -82,7 +84,7 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   and `FipsMode` still applies on top. The one setting that lowers the bar is the smallest RSA host key
   (`SshClientOptions.RequiredRsaSize`, `RequiredRSASize` in `ssh_config`): an application may accept down to 1024 bits for an old
   device, as `ssh` allows, and never less. A value above 2048 also applies to the RSA authority that signed a host certificate, as
-  in OpenSSH master, in its next release ([409167b833](https://github.com/openssh/openssh-portable/commit/409167b833)); a lower
+  in OpenSSH 10.7 ([409167b833](https://github.com/openssh/openssh-portable/commit/409167b833)); a lower
   one does not lower the 2048 bits every certificate's authority needs. The algorithms a host
   certificate's authority may have signed with (`SshClientOptions.CASignatureAlgorithms`, `CASignatureAlgorithms` in
   `ssh_config`) can likewise only be narrowed: SHA-1 `ssh-rsa` and `sk-*` signatures stay refused whatever the list says.
@@ -223,12 +225,12 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   (OpenSSH's limit) or with critical options or extensions out of lexical order or listed twice (draft-ietf-sshm-cert), so two
   readers can never disagree on which entry applies.
 - **`@revoked` lines in `known_hosts`:** refuse the key in every `StrictHostKeyChecking` mode, and win over any line that trusts
-  it. As in OpenSSH master, in its next release ([d62150ded3](https://github.com/openssh/openssh-portable/commit/d62150ded3)), a
+  it. As in OpenSSH 10.7 ([d62150ded3](https://github.com/openssh/openssh-portable/commit/d62150ded3)), a
   line written without a port (`@revoked server.example <key>`) revokes the key for the host on every
   port, not only on 22, whether it is the plain key, a host certificate's certified key or its authority; a line with a port
   (`[server.example]:2222`) applies to that port only. These lines are read from the user's and the global files and from
   `KnownHostsCommand`, but not under `HostKeyAlias`, which is looked up on its own name. For a port other than 22 the command is
-  also asked for the host without the port, as OpenSSH master does
+  also asked for the host without the port, as OpenSSH 10.7 does
   ([17759bec1b](https://github.com/openssh/openssh-portable/commit/17759bec1b)); that answer can only revoke, never trust.
   `UpdateHostKeys` never learns a revoked key, and `SshAgentDestination.Parse` leaves one out even when another line lists it.
 
@@ -325,7 +327,7 @@ threat can usually read the data where the application uses it anyway. With comp
     It proves which server's key exchange the program on the server took part in, not that the server is honest; an older `ssh` that
     does not bind gives no destination.
   - A binding that fails (a signature that does not verify, a host key type SshSharp cannot check, more than 16 sessions) ends the
-    use of that agent connection: from then on it lists no keys, signs nothing and takes no further binding, as OpenSSH master's
+    use of that agent connection: from then on it lists no keys, signs nothing and takes no further binding, as OpenSSH 10.7's
     agent refuses constrained keys ([6f6dbf10dc](https://github.com/openssh/openssh-portable/commit/6f6dbf10dc)). The hop it was for
     would otherwise be missing from `ForwardingHostKeys`. Other agent connections are not affected.
   - `ForwardingHostKeys`' first entry is this client's own server (from its key exchange); later hops are as the hops reported them.
@@ -379,7 +381,7 @@ A few limits keep these from getting around what the library enforces elsewhere:
 - **Adding keys** (`AddKeyAsync`, `AddKeysToAgent`): the private key goes to the agent the application named. `AddKeysToAgent`
   adds only identity-file keys the server accepted, never keys the application passed in `PrivateKeys`. A key the agent
   already holds is not added again (nor is any key when the agent does not list its keys), because that would replace its
-  constraints, as in OpenSSH master ([7a5192baa7](https://github.com/openssh/openssh-portable/commit/7a5192baa7)). With `AddKeysToAgent ask`,
+  constraints, as in OpenSSH 10.7 ([7a5192baa7](https://github.com/openssh/openssh-portable/commit/7a5192baa7)). With `AddKeysToAgent ask`,
   a key goes only after the application's `ConfirmAddKeyToAgent` says yes; without that callback, or in `BatchMode`, none goes,
   so a configuration cannot put keys into the agent unasked. The prompt it gets carries the identity file's path and the key's
   comment, which can name the user; they are given to the application, not logged. The lock passphrase (`LockAsync`) is a managed

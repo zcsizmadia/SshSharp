@@ -213,7 +213,7 @@ public sealed class KnownHostsVerifier : SshHostKeyVerifier
 
     /// <summary>
     /// <see cref="RevokedWithoutPort"/> over the user's and the global files, and over what the KnownHostsCommand prints when it is asked
-    /// for the host without the port, as OpenSSH master asks it. Nothing else in that answer counts: it is not about this port.
+    /// for the host without the port, as OpenSSH 10.7 asks it. Nothing else in that answer counts: it is not about this port.
     /// </summary>
     private async ValueTask<KnownHostsEntry?> RevokedWithoutPortAsync(string name, int port, SshHostKey key, bool asCertificate,
         Func<ReadOnlyMemory<byte>, bool> revokes, CancellationToken cancellationToken)
