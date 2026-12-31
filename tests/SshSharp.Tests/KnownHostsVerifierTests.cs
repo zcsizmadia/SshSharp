@@ -382,16 +382,16 @@ public sealed class KnownHostsVerifierTests : IDisposable
 
         // An alias is looked up on port 22, whatever port is connected to.
         File.WriteAllText(UserFile, AuthorityLine(authority).Replace(" * ", " box ", StringComparison.Ordinal));
-        await Assert.That(await verifier.PrefersCertificatesAsync("server.example", 2222, "box", default)).IsTrue();
-        await Assert.That(await verifier.PrefersCertificatesAsync("server.example", 2222, null, default)).IsFalse();
+        await Assert.That((await verifier.KnownHostKeysAsync("server.example", 2222, "box", default)).HasAuthority).IsTrue();
+        await Assert.That((await verifier.KnownHostKeysAsync("server.example", 2222, null, default)).HasAuthority).IsFalse();
 
         File.WriteAllText(UserFile, AuthorityLine(authority).Replace(" * ", " [server.example]:2222 ", StringComparison.Ordinal));
-        await Assert.That(await verifier.PrefersCertificatesAsync("server.example", 2222, null, default)).IsTrue();
-        await Assert.That(await verifier.PrefersCertificatesAsync("server.example", 22, null, default)).IsFalse();
+        await Assert.That((await verifier.KnownHostKeysAsync("server.example", 2222, null, default)).HasAuthority).IsTrue();
+        await Assert.That((await verifier.KnownHostKeysAsync("server.example", 22, null, default)).HasAuthority).IsFalse();
 
         // Nothing to look up (a stream without HostKeyAlias): no preference, even with an authority for every host.
         File.WriteAllText(UserFile, AuthorityLine(authority));
-        await Assert.That(await verifier.PrefersCertificatesAsync(null, 22, null, default)).IsFalse();
+        await Assert.That((await verifier.KnownHostKeysAsync(null, 22, null, default)).HasAuthority).IsFalse();
     }
 
     [Test]

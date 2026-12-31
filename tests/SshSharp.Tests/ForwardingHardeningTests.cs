@@ -335,8 +335,8 @@ public class ForwardingHardeningTests
         public override ValueTask<SshHostKeyVerdict> VerifyAsync(SshHostKeyContext context, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("not reached");
 
-        internal override ValueTask<bool> PrefersCertificatesAsync(string? host, int port, string? hostKeyAlias, CancellationToken cancellationToken) =>
-            ValueTask.FromException<bool>(new OperationCanceledException());
+        internal override ValueTask<KnownHostKeys> KnownHostKeysAsync(string? host, int port, string? hostKeyAlias, CancellationToken cancellationToken) =>
+            ValueTask.FromException<KnownHostKeys>(new OperationCanceledException());
     }
 
     private sealed class CapturingLogger : ILogger

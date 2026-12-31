@@ -146,6 +146,8 @@ An entry can also be the key itself, so the server's `.pub` file or `ssh-keyscan
 - A known_hosts line's host field is not checked: the line pins its key, wherever it came from.
 - Marked lines (`@cert-authority`, `@revoked`) fail validation, as does an entry with more than one line: give each key as an entry of
   its own.
+- When every entry is a key line, the client asks the server for keys of those types first <span class="badge text-bg-primary">1.5</span>. A fingerprint does not name its
+  key's type: pin the server's key of the most preferred type (Ed25519, when it has one).
 - Validation errors name the entry (`HostKeyFingerprints[1]`), never its text, since a key's comment is often a user and host name.
 
 ### Keys given as values

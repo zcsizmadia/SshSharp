@@ -704,8 +704,10 @@ public sealed class SshClientOptions
     /// <summary>
     /// The host key algorithms to accept from the server, as ssh_config's <c>HostKeyAlgorithms</c>: for example
     /// <c>SshAlgorithmList.Only("ssh-ed25519")</c>. Certificate algorithms (<c>-cert-v01@openssh.com</c>) may be listed too. Null (the
-    /// default) accepts SshSharp's defaults. When the <see cref="HostKeyVerifier"/> trusts a certificate authority for the host, the
-    /// certificate versions of the allowed algorithms are asked for first, as ssh does. <see cref="FipsMode"/> still removes Ed25519.
+    /// default) accepts SshSharp's defaults. Unless the list replaces the defaults (<see cref="SshAlgorithmList.Only"/>), the client asks
+    /// first for what the <see cref="HostKeyVerifier"/> can check, as ssh does: host certificates when it trusts a certificate authority
+    /// for the host, and keys of the types it knows for the host (known_hosts lines, or pinned keys). <see cref="FipsMode"/> still
+    /// removes Ed25519.
     /// </summary>
     /// <exception cref="ArgumentException">A name is not a host key algorithm SshSharp implements.</exception>
     public SshAlgorithmList? HostKeyAlgorithms

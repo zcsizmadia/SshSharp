@@ -125,6 +125,11 @@ With `StrictHostKeyChecking.Yes`, an unknown host is refused. Add its key (compa
 `ssh-keyscan host >> ~/.ssh/known_hosts`, or [`ScanHostKeysAsync`](../how-to/verify-host-keys.md#get-a-new-servers-keys), or use
 `AcceptNew` for first contact.
 
+Before 1.5, this also happened for a host recorded under one key type (RSA, say) whose server has a key of a type the client prefers
+(Ed25519): the client now asks for the recorded type first, as `ssh` does. With a verifier that cannot say which types it knows
+(pinned fingerprints, a delegate) or a plain `HostKeyAlgorithms` list, the order of the list still decides which key the server
+presents. See [Servers with several host keys](../how-to/verify-host-keys.md#servers-with-several-host-keys).
+
 ### `HostKeyRejected`: the key changed
 
 The server presented a different key than `known_hosts` has. It may be a reinstalled server, or an interception. Find out which

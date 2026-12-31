@@ -37,10 +37,13 @@ public sealed class SshAlgorithmList
     internal bool IsRemoval => _operation == '-';
 
     /// <summary>
-    /// Whether the list decides the order itself (a plain list, or <c>^</c>), rather than changing the defaults' (<c>+</c>, <c>-</c>).
-    /// As in ssh, only for the latter may the client reorder host key algorithms (certificates first when an authority is trusted).
+    /// Whether the list replaces the defaults (a plain list), rather than changing them (<c>+</c>, <c>-</c>, <c>^</c>). As in ssh, only
+    /// for the latter may the client reorder host key algorithms by the keys it knows (<c>^</c> among them since OpenSSH 10.7).
     /// </summary>
-    internal bool SetsOrder => _operation is '\0' or '^';
+    internal bool ReplacesDefaults => _operation == '\0';
+
+    /// <summary>Whether the list puts its names before the defaults (<c>^</c>).</summary>
+    internal bool IsPrepend => _operation == '^';
 
     /// <summary>Whether this is a removal (<c>-</c>) one of whose patterns matches <paramref name="name"/>.</summary>
     internal bool Removes(string name) => IsRemoval && Algorithms.Any(p => Glob.IsMatch(p, name));

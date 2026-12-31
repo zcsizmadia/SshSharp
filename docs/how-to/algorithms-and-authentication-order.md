@@ -184,10 +184,12 @@ flowchart LR
   [FIPS mode](fips-mode.md).
 - **ML-KEM needs the platform.** The `mlkem*` methods are accepted everywhere but offered only on .NET 10 and later with platform ML-KEM, so
   the same options work on .NET 8.
-- **Host certificates.** When the host key verifier trusts a certificate authority for the host, the certificate versions of the
-  allowed host key algorithms are asked for first, as `ssh` does, with the defaults or an `Append` or `Remove` list (whose patterns
-  remove certificate algorithms too). A list that sets the order itself (`Only`, `Prepend`) is used as written, as `ssh` uses an
-  explicit `HostKeyAlgorithms`: list the certificate algorithms in it, for example
+- **Host keys the client can check come first.** With the defaults, or an `Append`, `Prepend` or `Remove` list, the client asks
+  first for the key types already known for the host <span class="badge text-bg-primary">1.5</span>, as `ssh` does. When the host key verifier trusts a certificate authority
+  for the host, the certificate versions of the allowed algorithms go before those (a `Remove` list's patterns remove certificate
+  algorithms too). `Prepend` is included since 1.5, as in OpenSSH 10.7. See
+  [Servers with several host keys](verify-host-keys.md#servers-with-several-host-keys). Only a list that replaces the defaults
+  (`Only`) is used as written, as `ssh` uses a plain `HostKeyAlgorithms`: list the certificate algorithms in it, for example
   `SshAlgorithmList.Only("ssh-ed25519-cert-v01@openssh.com")` to accept the host's certificate only.
 - **Strict key exchange** (the Terrapin fix) and `ext-info-c` are always offered; they are not part of `KexAlgorithms`.
 - **What was negotiated:** `client.Algorithms`, also for an audit log.

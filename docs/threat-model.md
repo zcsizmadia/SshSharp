@@ -30,7 +30,7 @@ the application passes, `SetEnv`, `RequestTTY`, `RemoteCommand`), agent keys Ssh
 and FIDO P-384 keys), special files as upload sources, a `CLOSE` the server refuses after an upload, `CHANNEL_OPEN_FAILURE` for
 a channel already open, the rate limit on log entries for refused agent requests, `Match` criteria that cannot be evaluated,
 the modes `known_hosts` and `~/.ssh` are written with, NULs in revoked-key lists, KRL authorities that are certificates, and
-certificate principals in allowed-signers checks.
+certificate principals in allowed-signers checks. The 1.5.0 review added: the host key order that follows the keys already known.
 
 ## Trusted
 
@@ -171,6 +171,11 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   A warning with the new key's fingerprint (no host name) is logged once per connection. Each `ProxyJump` or `JumpHosts` hop is
   verified on its own, so a hop whose key changed loses its own password and agent forwarding, and the destination keeps them if
   its key is trusted. Only `KnownHostsVerifier` reports a key as changed; a custom verifier's verdict is all or nothing.
+- **What the host key order tells:** the client asks first for the key types it already trusts for the host, so the order of its
+  algorithm list, which is sent in clear, can show an observer that it knows the host, and by which types. `ssh` does the same. As in
+  `ssh`, the order does not change when a key of the most preferred type is known, so in the usual case (an Ed25519 key on record) a
+  known host looks like an unknown one. A list that replaces the defaults (`HostKeyAlgorithms`) is never reordered. The order decides
+  only which key is presented: that key is checked as always, and a type that is not allowed is not added for being known.
 - **Host key rotation (`UpdateHostKeys`):** off by default. A new key is recorded only after the server proves it holds it
   (`hostkeys-prove-00@openssh.com`), and any invalid proof cancels the whole update. Removing keys the server no longer announces
   needs no proof, as in `ssh`, so the update is applied only when the connection itself was trusted through the user's own file

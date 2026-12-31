@@ -90,6 +90,15 @@ public readonly record struct SshHostKeyVerdict
     }
 }
 
+/// <summary>What a verifier already trusts for a host, which decides the host key algorithms the server is asked for first.</summary>
+/// <param name="HasAuthority">Whether a certificate authority is trusted for the host, so a host certificate would be checked.</param>
+/// <param name="KeyTypes">The types of the plain keys trusted for the host (<c>ssh-rsa</c>, not its signature algorithms).</param>
+internal sealed record KnownHostKeys(bool HasAuthority, IReadOnlyCollection<string> KeyTypes)
+{
+    /// <summary>Nothing is known: the algorithms keep their order.</summary>
+    public static KnownHostKeys None { get; } = new(false, []);
+}
+
 /// <summary>
 /// Decides whether to trust a server's host key. Use <see cref="KnownHostsVerifier"/> for OpenSSH <c>known_hosts</c> behaviour,
 /// <see cref="Pinned(string[])"/> for fixed fingerprints or <see cref="Pinned(SshPublicKey[])"/> for fixed keys, or <see cref="FromDelegate"/> for your own logic.
@@ -99,9 +108,9 @@ public abstract class SshHostKeyVerifier
     /// <summary>Decides whether to trust the key in <paramref name="context"/>.</summary>
     public abstract ValueTask<SshHostKeyVerdict> VerifyAsync(SshHostKeyContext context, CancellationToken cancellationToken);
 
-    /// <summary>Whether a host certificate would be checked (a certificate authority is trusted for the host), so certificates should be asked for first.</summary>
-    internal virtual ValueTask<bool> PrefersCertificatesAsync(string? host, int port, string? hostKeyAlias, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(false);
+    /// <summary>What the verifier already trusts for the host, so that the connection asks the server for a key it can check.</summary>
+    internal virtual ValueTask<KnownHostKeys> KnownHostKeysAsync(string? host, int port, string? hostKeyAlias, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(KnownHostKeys.None);
 
     /// <summary>A verifier that calls <paramref name="verify"/>: true trusts the key.</summary>
     public static SshHostKeyVerifier FromDelegate(Func<SshHostKeyContext, CancellationToken, ValueTask<bool>> verify)
@@ -111,6 +120,8 @@ public abstract class SshHostKeyVerifier
     }
 
     /// <summary>Trusts only keys with one of these OpenSSH SHA-256 fingerprints (<c>SHA256:...</c>, as <c>ssh-keygen -lf</c> prints).</summary>
+    /// <remarks>A fingerprint does not say its key's type, so the server presents the key it has of the most preferred type
+    /// (<see cref="SshClientOptions.HostKeyAlgorithms"/>): pin that one's fingerprint, or pin the keys themselves.</remarks>
     public static SshHostKeyVerifier Pinned(params string[] fingerprints)
     {
         ArgumentNullException.ThrowIfNull(fingerprints);
@@ -124,7 +135,8 @@ public abstract class SshHostKeyVerifier
 
     /// <summary>
     /// Trusts only these keys: the server's key must be one of them, byte for byte (for a host certificate, the certified key). Read
-    /// them with <see cref="SshPublicKey.Parse"/> from the server's <c>/etc/ssh/ssh_host_*_key.pub</c> files.
+    /// them with <see cref="SshPublicKey.Parse"/> from the server's <c>/etc/ssh/ssh_host_*_key.pub</c> files. The client asks the server
+    /// for keys of these types first.
     /// </summary>
     /// <exception cref="ArgumentException">No key was given, or a key is null.</exception>
     public static SshHostKeyVerifier Pinned(params SshPublicKey[] keys)
@@ -161,6 +173,9 @@ public abstract class SshHostKeyVerifier
 
     private sealed class PinnedKeysVerifier(SshPublicKey[] keys) : SshHostKeyVerifier
     {
+        internal override ValueTask<KnownHostKeys> KnownHostKeysAsync(string? host, int port, string? hostKeyAlias, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new KnownHostKeys(HasAuthority: false, [.. keys.Select(k => k.KeyType)]));
+
         public override ValueTask<SshHostKeyVerdict> VerifyAsync(SshHostKeyContext context, CancellationToken cancellationToken) =>
             ValueTask.FromResult(Array.Exists(keys, k => k.Blob.Span.SequenceEqual(context.HostKey.PublicKey.Span))
                 ? SshHostKeyVerdict.Accept()

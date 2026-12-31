@@ -317,10 +317,12 @@ public sealed class PubkeyAcceptedAlgorithmsTests : IDisposable
 
     private const string Ed25519Cert = "ssh-ed25519-cert-v01@openssh.com";
 
+    private static readonly KnownHostKeys TrustedAuthority = new(HasAuthority: true, []);
+
     [Test]
     public async Task ACertificateOnlyList_IsKeptAsWritten()
     {
-        var fromConfig = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms {Ed25519Cert}\n")).WithCertificateHostKeysFirst();
+        var fromConfig = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms {Ed25519Cert}\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(fromConfig.HostKeys).IsEquivalentTo(new[] { Ed25519Cert });
 
         var typed = AlgorithmPreferences.FromOptions(new SshClientOptions
@@ -328,44 +330,40 @@ public sealed class PubkeyAcceptedAlgorithmsTests : IDisposable
             UserName = "tester",
             HostKeyVerifier = SshHostKeyVerifier.Pinned("SHA256:unused"),
             HostKeyAlgorithms = SshAlgorithmList.Only(Ed25519Cert),
-        }).WithCertificateHostKeysFirst();
+        }).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(typed.HostKeys).IsEquivalentTo(new[] { Ed25519Cert });
     }
 
     [Test]
     public async Task AnExplicitOrder_IsNotRewritten()
     {
-        var plain = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms rsa-sha2-256,ssh-ed25519\n")).WithCertificateHostKeysFirst();
+        var plain = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms rsa-sha2-256,ssh-ed25519\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(string.Join(",", plain.HostKeys)).IsEqualTo("rsa-sha2-256,ssh-ed25519");
 
-        var mixed = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms ssh-ed25519,{Ed25519Cert}\n")).WithCertificateHostKeysFirst();
+        var mixed = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms ssh-ed25519,{Ed25519Cert}\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(string.Join(",", mixed.HostKeys)).IsEqualTo($"ssh-ed25519,{Ed25519Cert}");
-
-        var first = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms ^rsa-sha2-256\n")).WithCertificateHostKeysFirst();
-        await Assert.That(first.HostKeys[0]).IsEqualTo("rsa-sha2-256");
-        await Assert.That(first.HostKeys.Any(SshCertificate.IsCertificateAlgorithm)).IsFalse();
     }
 
     [Test]
     public async Task TheDefaultsAndPlusOrMinusChanges_AskForCertificatesFirst()
     {
-        var defaults = AlgorithmPreferences.FromConfig(Config("User x\n")).WithCertificateHostKeysFirst();
+        var defaults = AlgorithmPreferences.FromConfig(Config("User x\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(defaults.HostKeys[0]).IsEqualTo(Ed25519Cert);
 
         // As in ssh, whose defaults hold the certificate algorithms: '-ssh-ed25519' removes that name only, not its certificate algorithm.
-        var removed = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms -ssh-ed25519\n")).WithCertificateHostKeysFirst();
+        var removed = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms -ssh-ed25519\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(removed.HostKeys[0]).IsEqualTo(Ed25519Cert);
         await Assert.That(removed.HostKeys.Contains("ssh-ed25519")).IsFalse();
 
-        var both = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms -ssh-ed25519,{Ed25519Cert}\n")).WithCertificateHostKeysFirst();
+        var both = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms -ssh-ed25519,{Ed25519Cert}\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(both.HostKeys.Contains(Ed25519Cert)).IsFalse();
         await Assert.That(both.HostKeys[0]).IsEqualTo("ecdsa-sha2-nistp256-cert-v01@openssh.com");
 
         // A '-' pattern removes certificate algorithms too, as it would from ssh's defaults, which hold them.
-        var noCertificates = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms -*-cert-v01@openssh.com\n")).WithCertificateHostKeysFirst();
+        var noCertificates = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms -*-cert-v01@openssh.com\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(noCertificates.HostKeys.Any(SshCertificate.IsCertificateAlgorithm)).IsFalse();
 
-        var added = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms +rsa-sha2-256\n")).WithCertificateHostKeysFirst();
+        var added = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms +rsa-sha2-256\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(added.HostKeys[0]).IsEqualTo(Ed25519Cert);
     }
 
@@ -388,9 +386,9 @@ public sealed class PubkeyAcceptedAlgorithmsTests : IDisposable
             HostKeyVerifier = SshHostKeyVerifier.Pinned("SHA256:unused"),
             HostKeyAlgorithms = SshAlgorithmList.Remove("rsa-sha2-256"),
             FipsMode = true,
-        }).WithCertificateHostKeysFirst();
+        }).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(removal.HostKeys.Contains(Ed25519Cert)).IsFalse();
         await Assert.That(removal.HostKeys.Contains("rsa-sha2-256-cert-v01@openssh.com")).IsTrue();
-        await Assert.That(AlgorithmPreferences.Fips().WithCertificateHostKeysFirst().HostKeys.Contains(Ed25519Cert)).IsFalse();
+        await Assert.That(AlgorithmPreferences.Fips().WithKnownHostKeysFirst(TrustedAuthority).HostKeys.Contains(Ed25519Cert)).IsFalse();
     }
 }

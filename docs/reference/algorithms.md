@@ -142,8 +142,10 @@ A server that offers nothing else fails the connection with `SshFailureReason.Ke
   which mean what they mean in `ssh_config`. Unlike in `ssh_config`, a name SshSharp does not implement throws
   `ArgumentException`, and only `Remove` takes wildcards. See
   [Choose algorithms and authentication methods](../how-to/algorithms-and-authentication-order.md).
-- **Host certificates:** when a certificate authority is trusted for the host, the certificate algorithms are asked for first
-  with the default `HostKeyAlgorithms` or a `+` or `-` change to it; a plain or `^` list is used as written, as in `ssh`.
+- **Host keys:** with the default `HostKeyAlgorithms` or a `+`, `-` or `^` change to it, the algorithms of the key types known for
+  the host are asked for first <span class="badge text-bg-primary">1.5</span>, and before them the certificate algorithms when a certificate authority is trusted for
+  the host. A plain list is used as written, as in `ssh`. (`^` lists are reordered since 1.5, as in OpenSSH 10.7.) See
+  [Servers with several host keys](../how-to/verify-host-keys.md#servers-with-several-host-keys).
 - **Certificate authorities:** `SshClientOptions.CASignatureAlgorithms` (`CASignatureAlgorithms` in `ssh_config`) lists the
   [signature algorithms](#certificate-authority-signatures) an authority may have signed a host certificate with, in the same four
   forms. It can only narrow SshSharp's set: in `ssh_config`, `ssh-rsa`, `sk-*` and unknown names are dropped (so `+ssh-rsa` changes

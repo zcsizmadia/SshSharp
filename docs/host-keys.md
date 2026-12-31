@@ -53,6 +53,11 @@ var verifier = new KnownHostsVerifier([knownHostsPath])
 };
 ```
 
+A server usually has several host keys, of different types, and presents one. As `ssh` does, the client asks first for the types
+`known_hosts` already has for the host <span class="badge text-bg-primary">1.5</span>, so a host known by its RSA key alone is checked against that key even when the
+server also has an Ed25519 one. `AcceptNew`'s refusal of another key type is then left for a server that no longer has any key of
+a recorded type. See [Servers with several host keys](how-to/verify-host-keys.md#servers-with-several-host-keys).
+
 `UpdateHostKeys = true` (`UpdateHostKeys yes`) keeps `known_hosts` in step with the keys the server announces after login:
 keys it proves it holds are added, and this host's keys it no longer announces are removed (that needs no proof, as in `ssh`), so
 a key rotation does not break the next connection. Only the first user file changes, and never the key the connection was

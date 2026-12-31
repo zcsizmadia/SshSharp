@@ -348,23 +348,23 @@ public sealed class KnownHostsVerifier : SshHostKeyVerifier
     internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
     /// <inheritdoc/>
-    internal override async ValueTask<bool> PrefersCertificatesAsync(string? host, int port, string? hostKeyAlias, CancellationToken cancellationToken)
+    internal override async ValueTask<KnownHostKeys> KnownHostKeysAsync(string? host, int port, string? hostKeyAlias, CancellationToken cancellationToken)
     {
         var lookup = hostKeyAlias is not null ? (hostKeyAlias, 22) : host is not null ? (host, port) : default((string, int)?);
         if (lookup is not var (name, lookupPort))
         {
-            return false;
+            return KnownHostKeys.None;
         }
 
+        var authority = false;
+        var types = new HashSet<string>(StringComparer.Ordinal);
         await foreach (var file in SourcesAsync(name, lookupPort, "ORDER", null, asCertificate: false, cancellationToken).ConfigureAwait(false))
         {
-            if (file.FindCertificateAuthorities(name, lookupPort).Any())
-            {
-                return true;
-            }
+            authority |= file.FindCertificateAuthorities(name, lookupPort).Any();
+            types.UnionWith(file.Find(name, lookupPort).Where(e => e.Marker == KnownHostsMarker.None).Select(e => e.KeyType));
         }
 
-        return false;
+        return new KnownHostKeys(authority, types);
     }
 
     /// <inheritdoc/>

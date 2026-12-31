@@ -233,6 +233,22 @@ public sealed class EndpointJumpHostTests : IDisposable
             await Assert.That(client.HostKey.Fingerprint).IsEqualTo(server.HostKeyFingerprint);
         }
 
+        // Pinning only another key the server has asks the server for that one (#549).
+        var second = new ServiceCollection();
+        second.AddSshClient("box", o =>
+        {
+            o.Host = "127.0.0.1";
+            o.Port = server.Port;
+            o.UserName = "tester";
+            o.Password = password;
+            o.HostKeyFingerprints = [server.EcdsaHostKeyLine];
+        });
+        await using (var secondProvider = second.BuildServiceProvider())
+        await using (var client = await secondProvider.GetRequiredService<ISshClientFactory>().ConnectAsync("box", Timeout()))
+        {
+            await Assert.That(client.HostKey.KeyType).IsEqualTo("ecdsa-sha2-nistp256");
+        }
+
         // Another key's line is a pin like any other: it does not match.
         using var other = SshPrivateKey.Generate(SshKeyType.Ed25519);
         var mismatch = new ServiceCollection();

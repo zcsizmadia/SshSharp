@@ -1,7 +1,7 @@
 # Features
 
 Everything SshSharp does, one row per feature, with the API or `ssh_config` directive to use and the page that shows how.
-<span class="badge text-bg-primary">1.1</span>, <span class="badge text-bg-primary">1.2</span>, <span class="badge text-bg-primary">1.3</span> and <span class="badge text-bg-primary">1.4</span> mark a feature added in that release.
+<span class="badge text-bg-primary">1.1</span>, <span class="badge text-bg-primary">1.2</span>, <span class="badge text-bg-primary">1.3</span>, <span class="badge text-bg-primary">1.4</span> and <span class="badge text-bg-primary">1.5</span> mark a feature added in that release.
 [OpenSSH compatibility](reference/openssh-compatibility.md) lists what behaves as `ssh` does and what differs.
 
 The four packages share one version: `SshSharp` (the client), `SshSharp.Extensions.DependencyInjection`,
@@ -40,6 +40,7 @@ The four packages share one version: `SshSharp` (the client), `SshSharp.Extensio
 | Feature | What it does | API / `ssh_config` | Docs |
 |---|---|---|---|
 | `known_hosts` | Hashed hosts, `@cert-authority`, `@revoked`, and the `StrictHostKeyChecking` policies; new keys recorded as `ssh` records them; a port-less `@revoked` line applies on every port, and a changed key let through by `No` gets no password, agent or forwarding, as in `ssh` <span class="badge text-bg-primary">1.2</span> | <xref:SshSharp.KnownHostsVerifier>; `UserKnownHostsFile`, `StrictHostKeyChecking`, `HashKnownHosts` | [Verify host keys](how-to/verify-host-keys.md) |
+| Servers with several host keys | Asks the server first for the key types already trusted for it, and for its certificate when an authority is trusted, as `ssh` does <span class="badge text-bg-primary">1.5</span> | built in | [Verify host keys](how-to/verify-host-keys.md#servers-with-several-host-keys) |
 | Pinned keys | Accept only the fingerprints or public keys you name | `SshHostKeyVerifier.Pinned` (fingerprints, or `SshPublicKey` <span class="badge text-bg-primary">1.1</span>) | [Verify host keys](how-to/verify-host-keys.md) |
 | Your own rule | Decide each host key in code | `SshHostKeyVerifier.FromDelegate` | [Verify host keys](how-to/verify-host-keys.md) |
 | Host certificates | Trust host keys signed by a certificate authority; only from authorities that sign with the algorithms you allow; one that cannot be used falls back to the plain key, as in `ssh` <span class="badge text-bg-primary">1.2</span> | `@cert-authority` lines; `SshClientOptions.CASignatureAlgorithms`, `CASignatureAlgorithms` | [Host keys](host-keys.md) |
