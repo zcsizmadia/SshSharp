@@ -69,6 +69,17 @@ public class KexNegotiationTests
     }
 
     [Test]
+    public async Task TheClassicMethods_ComeInOpenSsh107sOrder_AndTheHostKeysKeepEd25519First()
+    {
+        await Assert.That(string.Join(",", SshAlgorithms.DefaultKex.Where(k => !SshAlgorithms.IsPostQuantum(k)))).IsEqualTo(
+            "ecdh-sha2-nistp384,ecdh-sha2-nistp521,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,"
+            + "diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256");
+
+        // Not OpenSSH 10.7's order (P-384 first): it would change the key a server presents to a client that pinned a fingerprint.
+        await Assert.That(SshAlgorithms.DefaultHostKeys[0]).IsEqualTo("ssh-ed25519");
+    }
+
+    [Test]
     public async Task Negotiate_PicksTheFirstClientPreferenceTheServerHas()
     {
         var client = KexInitMessage.ForClient(new AlgorithmPreferences());

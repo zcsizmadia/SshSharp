@@ -45,13 +45,26 @@ public sealed class PubkeyAcceptedAlgorithmsTests : IDisposable
     [Arguments("PubkeyAcceptedKeyTypes ssh-ed25519,ssh-rsa,ssh-dss", "ssh-ed25519")] // the old name; SHA-1 ssh-rsa is never used
     [Arguments("PubkeyAcceptedAlgorithms ssh-ed25519*", "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519")] // wildcards, as ssh expands them
     [Arguments("PubkeyAcceptedAlgorithms rsa-sha2-256,rsa-sha2-512", "rsa-sha2-256,rsa-sha2-512")]
-    [Arguments("PubkeyAcceptedAlgorithms -*-cert-v01@openssh.com,sk-*,ecdsa-*", "ssh-mldsa44-ed25519-cert,ssh-mldsa87-p384-cert,ssh-ed25519")] // the ML-DSA certificates end in -cert only
+    [Arguments("PubkeyAcceptedAlgorithms -*-cert-v01@openssh.com,sk-*,ecdsa-*", "ssh-mldsa44-ed25519-cert,ssh-mldsa87-p384-cert,ssh-mldsa44-ed25519")] // the ML-DSA certificates end in -cert only
     [Arguments("PubkeyAcceptedAlgorithms -*-cert*,sk-*,ecdsa-*,ssh-mldsa*", "ssh-ed25519,rsa-sha2-512,rsa-sha2-256")]
-    [Arguments("PubkeyAcceptedAlgorithms ^rsa-sha2-256", "rsa-sha2-256,ssh-ed25519-cert-v01@openssh.com")]
+    [Arguments("PubkeyAcceptedAlgorithms ^rsa-sha2-256", "rsa-sha2-256,ssh-mldsa44-ed25519-cert")]
     public async Task TheConfigListResolves_AsSshAssemblesIt(string line, string expected)
     {
         var resolved = AlgorithmPreferences.FromConfig(Config(line + "\n")).PublicKeys!;
         await Assert.That(string.Join(",", resolved.Take(expected.Count(c => c == ',') + 1))).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task TheDefaultOrder_IsOpenSsh107s()
+    {
+        // KEX_DEFAULT_PK_ALG in OpenSSH 10.7's myproposal.h, without the webauthn- names, which SshSharp does not have.
+        await Assert.That(string.Join(",", SshAlgorithms.PublicKeySignatures)).IsEqualTo(
+            "ssh-mldsa44-ed25519-cert,ssh-mldsa87-p384-cert,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,"
+            + "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,sk-ecdsa-sha2-nistp384-cert-v01@openssh.com,"
+            + "sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,"
+            + "rsa-sha2-256-cert-v01@openssh.com,ssh-mldsa44-ed25519,ssh-mldsa87-p384,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,ssh-ed25519,"
+            + "ecdsa-sha2-nistp256,sk-ecdsa-sha2-nistp384@openssh.com,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,"
+            + "rsa-sha2-512,rsa-sha2-256");
     }
 
     [Test]
@@ -317,10 +330,12 @@ public sealed class PubkeyAcceptedAlgorithmsTests : IDisposable
 
     private const string Ed25519Cert = "ssh-ed25519-cert-v01@openssh.com";
 
+    private static readonly KnownHostKeys TrustedAuthority = new(HasAuthority: true, []);
+
     [Test]
     public async Task ACertificateOnlyList_IsKeptAsWritten()
     {
-        var fromConfig = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms {Ed25519Cert}\n")).WithCertificateHostKeysFirst();
+        var fromConfig = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms {Ed25519Cert}\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(fromConfig.HostKeys).IsEquivalentTo(new[] { Ed25519Cert });
 
         var typed = AlgorithmPreferences.FromOptions(new SshClientOptions
@@ -328,44 +343,41 @@ public sealed class PubkeyAcceptedAlgorithmsTests : IDisposable
             UserName = "tester",
             HostKeyVerifier = SshHostKeyVerifier.Pinned("SHA256:unused"),
             HostKeyAlgorithms = SshAlgorithmList.Only(Ed25519Cert),
-        }).WithCertificateHostKeysFirst();
+        }).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(typed.HostKeys).IsEquivalentTo(new[] { Ed25519Cert });
     }
 
     [Test]
     public async Task AnExplicitOrder_IsNotRewritten()
     {
-        var plain = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms rsa-sha2-256,ssh-ed25519\n")).WithCertificateHostKeysFirst();
+        var plain = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms rsa-sha2-256,ssh-ed25519\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(string.Join(",", plain.HostKeys)).IsEqualTo("rsa-sha2-256,ssh-ed25519");
 
-        var mixed = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms ssh-ed25519,{Ed25519Cert}\n")).WithCertificateHostKeysFirst();
+        var mixed = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms ssh-ed25519,{Ed25519Cert}\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(string.Join(",", mixed.HostKeys)).IsEqualTo($"ssh-ed25519,{Ed25519Cert}");
-
-        var first = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms ^rsa-sha2-256\n")).WithCertificateHostKeysFirst();
-        await Assert.That(first.HostKeys[0]).IsEqualTo("rsa-sha2-256");
-        await Assert.That(first.HostKeys.Any(SshCertificate.IsCertificateAlgorithm)).IsFalse();
     }
 
     [Test]
     public async Task TheDefaultsAndPlusOrMinusChanges_AskForCertificatesFirst()
     {
-        var defaults = AlgorithmPreferences.FromConfig(Config("User x\n")).WithCertificateHostKeysFirst();
+        var defaults = AlgorithmPreferences.FromConfig(Config("User x\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(defaults.HostKeys[0]).IsEqualTo(Ed25519Cert);
 
         // As in ssh, whose defaults hold the certificate algorithms: '-ssh-ed25519' removes that name only, not its certificate algorithm.
-        var removed = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms -ssh-ed25519\n")).WithCertificateHostKeysFirst();
+        var removed = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms -ssh-ed25519\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(removed.HostKeys[0]).IsEqualTo(Ed25519Cert);
         await Assert.That(removed.HostKeys.Contains("ssh-ed25519")).IsFalse();
 
-        var both = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms -ssh-ed25519,{Ed25519Cert}\n")).WithCertificateHostKeysFirst();
+        var both = AlgorithmPreferences.FromConfig(Config($"HostKeyAlgorithms -ssh-ed25519,{Ed25519Cert}\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(both.HostKeys.Contains(Ed25519Cert)).IsFalse();
         await Assert.That(both.HostKeys[0]).IsEqualTo("ecdsa-sha2-nistp256-cert-v01@openssh.com");
 
         // A '-' pattern removes certificate algorithms too, as it would from ssh's defaults, which hold them.
-        var noCertificates = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms -*-cert-v01@openssh.com\n")).WithCertificateHostKeysFirst();
+        // The ML-DSA hybrids' certificate names end in -cert, so '-*-cert-v01@openssh.com' alone leaves them, in ssh too.
+        var noCertificates = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms -*-cert-v01@openssh.com,*-cert\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(noCertificates.HostKeys.Any(SshCertificate.IsCertificateAlgorithm)).IsFalse();
 
-        var added = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms +rsa-sha2-256\n")).WithCertificateHostKeysFirst();
+        var added = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms +rsa-sha2-256\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(added.HostKeys[0]).IsEqualTo(Ed25519Cert);
     }
 
@@ -388,9 +400,9 @@ public sealed class PubkeyAcceptedAlgorithmsTests : IDisposable
             HostKeyVerifier = SshHostKeyVerifier.Pinned("SHA256:unused"),
             HostKeyAlgorithms = SshAlgorithmList.Remove("rsa-sha2-256"),
             FipsMode = true,
-        }).WithCertificateHostKeysFirst();
+        }).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(removal.HostKeys.Contains(Ed25519Cert)).IsFalse();
         await Assert.That(removal.HostKeys.Contains("rsa-sha2-256-cert-v01@openssh.com")).IsTrue();
-        await Assert.That(AlgorithmPreferences.Fips().WithCertificateHostKeysFirst().HostKeys.Contains(Ed25519Cert)).IsFalse();
+        await Assert.That(AlgorithmPreferences.Fips().WithKnownHostKeysFirst(TrustedAuthority).HostKeys.Contains(Ed25519Cert)).IsFalse();
     }
 }

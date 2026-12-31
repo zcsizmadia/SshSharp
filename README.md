@@ -18,7 +18,7 @@ Console.WriteLine(result.StandardOutputText);
 
 > **Status:** 1.x: the public API follows semantic versioning, so breaking changes wait for a major version. The managed
 > cryptography has had an internal constant-time review but not yet an outside one. The client's behavior is reviewed against
-> OpenSSH's, most recently through OpenSSH 10.6p2 and its development branch to December 2026
+> OpenSSH's, most recently through OpenSSH 10.7
 > ([#419](https://github.com/zcsizmadia/SshSharp/issues/419)); see
 > [OpenSSH compatibility](https://github.com/zcsizmadia/SshSharp/blob/main/docs/reference/openssh-compatibility.md) for what
 > matches `ssh` and what differs. See [SECURITY.md](https://github.com/zcsizmadia/SshSharp/blob/main/SECURITY.md).
@@ -68,6 +68,7 @@ Every feature, with its API and the page that shows how:
 | Revoked host keys (`RevokedHostKeys`: OpenSSH KRLs from `ssh-keygen -k`, or key lists) | ✅ | ❌ |
 | `UpdateHostKeys` (key rotation) | ✅ | ❌ |
 | Host key scanning (`ssh-keyscan`) | ✅ | ❌ |
+| Scanning a server's algorithms (`ssh-keyscan -O json`) | ✅ (1.5) | ❌ |
 | ProxyJump chains (ssh_config or in code), ProxyCommand | ✅ | ❌ |
 | HTTP and SOCKS 4/5 proxies | ✅ | ✅ |
 | Connect over any `Stream` (WebSocket, named pipe, your own tunnel) | ✅ | ❌ |
@@ -152,7 +153,7 @@ and of its `main` branch at commit [`a8f37f3`](https://github.com/tmds/Tmds.Ssh/
 | Password, public key, Kerberos (`gssapi-with-mic`) | ✅ | ✅ |
 | Keyboard-interactive | ✅ | ❌ in 0.90.2; added on `main` for the next release |
 | OpenSSH user certificates | ✅ (and issuing them as a CA) | ✅ |
-| ML-DSA hybrid signatures ([draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)) | `ssh-mldsa44-ed25519` and `ssh-mldsa87-p384` keys and certificates held by an agent (1.4); host keys and key files are planned ([#487](https://github.com/zcsizmadia/SshSharp/issues/487)) | `ssh-mldsa44-ed25519`: host keys, user keys, certificates and OpenSSH key files |
+| ML-DSA hybrid signatures ([draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)) | `ssh-mldsa44-ed25519` and `ssh-mldsa87-p384`: host keys, user keys, certificates and OpenSSH key files (1.5; .NET 10+ with platform ML-DSA), and keys held by an agent (1.4; every platform) | `ssh-mldsa44-ed25519`: host keys, user keys, certificates and OpenSSH key files |
 | SSH agent | `ssh-agent`, Windows OpenSSH agent, Pageant | `SSH_AUTH_SOCK`, Windows OpenSSH agent |
 | Agent forwarding | ✅ | ✅ |
 | X11 forwarding | ❌ | ✅ |
@@ -167,7 +168,7 @@ and of its `main` branch at commit [`a8f37f3`](https://github.com/tmds/Tmds.Ssh/
 | Tracing and metrics (`ActivitySource`, `Meter`) | ✅ | ❌ |
 | Dependency injection package, file system adapters | ✅ | ❌ |
 
-Tmds.Ssh has X11 forwarding, a .NET 9 build, and ML-DSA host keys and key files, which SshSharp does not yet.
+Tmds.Ssh has X11 forwarding and a .NET 9 build, which SshSharp does not.
 
 ## Install
 

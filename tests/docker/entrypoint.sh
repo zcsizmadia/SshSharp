@@ -41,6 +41,8 @@ if [ "$SSH_SERVER" = "erlang" ]; then
   su-exec sshsharp sh -c "mkdir -p $KEYS && for t in ed25519 ecdsa rsa; do ssh-keygen -q -N '' -t \$t -f $KEYS/ssh_host_\${t}_key; done"
   exec su-exec sshsharp env HOME=/home/sshsharp USER=sshsharp PORT=2222 HOSTKEY_DIR=$KEYS escript /erlang_server.escript
 fi
+# P-256, which the interop tests ask for: from 10.7 on, ssh-keygen -A makes a P-384 ECDSA key.
+[ -f /etc/ssh/ssh_host_ecdsa_key ] || ssh-keygen -q -N '' -t ecdsa -b 256 -f /etc/ssh/ssh_host_ecdsa_key
 ssh-keygen -A
 # sshd takes the first value of each keyword, and Alpine's default file turns forwarding off: drop those lines before appending. Its
 # Subsystem line names an sftp-server binary that may not be installed, and a second definition would be fatal: use internal-sftp.

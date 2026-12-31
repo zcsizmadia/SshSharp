@@ -1,7 +1,7 @@
 # Features
 
 Everything SshSharp does, one row per feature, with the API or `ssh_config` directive to use and the page that shows how.
-<span class="badge text-bg-primary">1.1</span>, <span class="badge text-bg-primary">1.2</span>, <span class="badge text-bg-primary">1.3</span> and <span class="badge text-bg-primary">1.4</span> mark a feature added in that release.
+<span class="badge text-bg-primary">1.1</span>, <span class="badge text-bg-primary">1.2</span>, <span class="badge text-bg-primary">1.3</span>, <span class="badge text-bg-primary">1.4</span> and <span class="badge text-bg-primary">1.5</span> mark a feature added in that release.
 [OpenSSH compatibility](reference/openssh-compatibility.md) lists what behaves as `ssh` does and what differs.
 
 The four packages share one version: `SshSharp` (the client), `SshSharp.Extensions.DependencyInjection`,
@@ -40,21 +40,23 @@ The four packages share one version: `SshSharp` (the client), `SshSharp.Extensio
 | Feature | What it does | API / `ssh_config` | Docs |
 |---|---|---|---|
 | `known_hosts` | Hashed hosts, `@cert-authority`, `@revoked`, and the `StrictHostKeyChecking` policies; new keys recorded as `ssh` records them; a port-less `@revoked` line applies on every port, and a changed key let through by `No` gets no password, agent or forwarding, as in `ssh` <span class="badge text-bg-primary">1.2</span> | <xref:SshSharp.KnownHostsVerifier>; `UserKnownHostsFile`, `StrictHostKeyChecking`, `HashKnownHosts` | [Verify host keys](how-to/verify-host-keys.md) |
+| Servers with several host keys | Asks the server first for the key types already trusted for it, and for its certificate when an authority is trusted, as `ssh` does <span class="badge text-bg-primary">1.5</span> | built in | [Verify host keys](how-to/verify-host-keys.md#servers-with-several-host-keys) |
 | Pinned keys | Accept only the fingerprints or public keys you name | `SshHostKeyVerifier.Pinned` (fingerprints, or `SshPublicKey` <span class="badge text-bg-primary">1.1</span>) | [Verify host keys](how-to/verify-host-keys.md) |
 | Your own rule | Decide each host key in code | `SshHostKeyVerifier.FromDelegate` | [Verify host keys](how-to/verify-host-keys.md) |
 | Host certificates | Trust host keys signed by a certificate authority; only from authorities that sign with the algorithms you allow; one that cannot be used falls back to the plain key, as in `ssh` <span class="badge text-bg-primary">1.2</span> | `@cert-authority` lines; `SshClientOptions.CASignatureAlgorithms`, `CASignatureAlgorithms` | [Host keys](host-keys.md) |
 | Revoked host keys | OpenSSH KRLs and key lists | `KnownHostsVerifier.RevokedHostKeys`; `RevokedHostKeys` | [Host keys](host-keys.md) |
 | Host key rotation | Learns the server's other host keys (`hostkeys-00@openssh.com`), and leaves `known_hosts` alone in the same cases as `ssh` <span class="badge text-bg-primary">1.2</span> | `KnownHostsVerifier.UpdateHostKeys`; `UpdateHostKeys` | [Host keys](host-keys.md) |
 | `KnownHostsCommand` | Gets known hosts from a command (an opt-in) | `KnownHostsCommand`; `AllowKnownHostsCommand` | [Directives](reference/ssh-config.md) |
+| Server scanning | A server's version, the algorithms it offers, what would be negotiated and its host key, without logging in, as `ssh-keyscan -O json` <span class="badge text-bg-primary">1.5</span> | `SshClient.ScanServerAsync` | [Scan a server's algorithms](how-to/scan-servers.md) |
 | Host key scanning | Fetches a server's host keys without logging in, as `ssh-keyscan` | `SshClient.ScanHostKeysAsync` | [Verify host keys](how-to/verify-host-keys.md) |
 
 ## Authentication and keys
 
 | Feature | What it does | API / `ssh_config` | Docs |
 |---|---|---|---|
-| Public keys | Ed25519, ECDSA and RSA (SHA-2 signatures), encrypted or not; certificates paired with their keys | `SshClientOptions.PrivateKeys`, `SshPrivateKey.LoadAsync`; `IdentityFile`, `CertificateFile` | [Keys and the SSH agent](how-to/agent-and-keys.md) |
+| Public keys | Ed25519, ECDSA, RSA (SHA-2 signatures) and the post-quantum ML-DSA hybrids <span class="badge text-bg-primary">1.5</span>, encrypted or not; certificates paired with their keys | `SshClientOptions.PrivateKeys`, `SshPrivateKey.LoadAsync`; `IdentityFile`, `CertificateFile` | [Keys and the SSH agent](how-to/agent-and-keys.md) |
 | Key formats | Reads OpenSSH, PKCS#1, PKCS#8, SEC1 and PuTTY `.ppk`, each also encrypted (traditional `Proc-Type: 4,ENCRYPTED` PEM with AES; OpenSSH keys with every `ssh-keygen -Z` cipher, `chacha20-poly1305@openssh.com` included) <span class="badge text-bg-primary">1.2</span> | `SshPrivateKey.Parse`, `LoadAsync` | [Encrypted key files](how-to/agent-and-keys.md#encrypted-key-files) |
-| Key generation | Ed25519, ECDSA and RSA keys, saved as `ssh-keygen` saves them | `SshPrivateKey.Generate`, `SaveAsync` | [Authentication](authentication.md) |
+| Key generation | Ed25519, ECDSA, RSA and ML-DSA hybrid <span class="badge text-bg-primary">1.5</span> keys, saved as `ssh-keygen` saves them | `SshPrivateKey.Generate`, `SaveAsync` | [Authentication](authentication.md) |
 | Key export | PKCS#8 and PuTTY `.ppk` v3, and OpenSSH with your own bcrypt rounds <span class="badge text-bg-primary">1.1</span> | `ToPkcs8PrivateKey`, `ToPuttyPrivateKey`, `SaveAsync(path, SshPrivateKeyFormat, ...)` | [Keys and the SSH agent](how-to/agent-and-keys.md) |
 | Public keys as a type | Parse `.pub` and `authorized_keys` lines, take fingerprints, verify signatures <span class="badge text-bg-primary">1.1</span> | <xref:SshSharp.SshPublicKey> | [Keys and the SSH agent](how-to/agent-and-keys.md) |
 | Keys you cannot export | Sign with a key in a KMS, an HSM, a TPM or the Windows key store | `SshKeySigner`, `SshPrivateKey.FromSigner` | [Keys and the SSH agent](how-to/agent-and-keys.md) |
@@ -139,6 +141,7 @@ The four packages share one version: `SshSharp` (the client), `SshSharp.Extensio
 | Feature | What it does | API / `ssh_config` | Docs |
 |---|---|---|---|
 | Post-quantum key exchange | `mlkem768x25519-sha256` (.NET 10 with platform ML-KEM) and `sntrup761x25519-sha512` (managed, everywhere) | defaults | [Algorithms](reference/algorithms.md) |
+| Post-quantum signatures | `ssh-mldsa44-ed25519` and `ssh-mldsa87-p384` (.NET 10 with platform ML-DSA): host keys, user keys, certificates and file signatures <span class="badge text-bg-primary">1.5</span> | `SshKeyType.MlDsa44Ed25519`, `MlDsa87P384` | [Post-quantum keys](how-to/agent-and-keys.md#post-quantum-keys) |
 | Require post-quantum | Offer only the post-quantum hybrids, on jump hosts and at rekeying too; a server without one is refused before anything is authenticated <span class="badge text-bg-primary">1.4</span> | `SshClientOptions.RequirePostQuantum`, `SshPostQuantumRequiredException` | [Require a post-quantum key exchange](how-to/algorithms-and-authentication-order.md#require-a-post-quantum-key-exchange) |
 | Modern algorithms only | Curve25519, ECDH, SHA-2 finite-field DH (group exchange and group 18 <span class="badge text-bg-primary">1.1</span>); ChaCha20-Poly1305, AES-GCM, AES-CTR with HMAC-SHA2 (plain `hmac-sha2-*` <span class="badge text-bg-primary">1.1</span>); Ed25519, ECDSA, RSA with SHA-2. No CBC, SHA-1 or `ssh-rsa` | defaults | [Algorithms](reference/algorithms.md) |
 | Algorithm choices in code | Key exchange, host key, cipher and MAC lists with `ssh_config`'s `+`, `-` and `^` forms; unknown names fail when set <span class="badge text-bg-primary">1.1</span> | `KexAlgorithms`, `HostKeyAlgorithms`, `Ciphers`, `Macs` (<xref:SshSharp.SshAlgorithmList>) | [Choose algorithms](how-to/algorithms-and-authentication-order.md) |

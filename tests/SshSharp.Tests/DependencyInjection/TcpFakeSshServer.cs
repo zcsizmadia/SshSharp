@@ -13,7 +13,7 @@ internal sealed class TcpFakeSshServer : IAsyncDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();
-    private readonly FakeServerOptions _options = new() { HostKey = FakeHostKey.Ed25519() };
+    private readonly FakeServerOptions _options = new() { HostKey = FakeHostKey.Ed25519(), ExtraHostKeys = [FakeHostKey.Ecdsa(256)] };
     private readonly List<(Socket Socket, FakeSessionServer Server)> _live = [];
     private int _connections;
 
@@ -30,6 +30,9 @@ internal sealed class TcpFakeSshServer : IAsyncDisposable
 
     /// <summary>The server's host key as a public key line, as its <c>.pub</c> file holds it.</summary>
     public string HostKeyLine => $"{_options.HostKey.KeyType} {Convert.ToBase64String(_options.HostKey.Blob)} host-key";
+
+    /// <summary>The server's second host key, less preferred by default than <see cref="HostKeyLine"/>'s, as a public key line.</summary>
+    public string EcdsaHostKeyLine => $"{_options.ExtraHostKeys[0].KeyType} {Convert.ToBase64String(_options.ExtraHostKeys[0].Blob)} host-key";
 
     /// <summary>
     /// Public keys (SSH wire format) every connection's server accepts. When set, the servers offer only public key authentication;

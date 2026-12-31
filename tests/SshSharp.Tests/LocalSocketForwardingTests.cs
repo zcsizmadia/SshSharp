@@ -278,14 +278,14 @@ public sealed class LocalSocketForwardingTests : IDisposable
     public async Task AStaleSocketFile_IsReplacedOnlyWithStreamLocalBindUnlink()
     {
         var stale = Path.Combine(_dir, "stale.sock");
-        await File.WriteAllTextAsync(stale, "left behind");
+        LeaveSocketFile(stale);
 
         var (server, client) = await ConnectByConfigAsync($" LocalForward \"{stale}\" db:1\n");
         await using (server)
         await using (client)
         {
             await Assert.That(client.LocalSocketForwardings).IsEmpty(); // skipped, as ssh does without StreamLocalBindUnlink
-            await Assert.That(await File.ReadAllTextAsync(stale)).IsEqualTo("left behind");
+            await Assert.That(File.Exists(stale)).IsTrue();
         }
 
         (server, client) = await ConnectByConfigAsync($" LocalForward \"{stale}\" db:1\n StreamLocalBindUnlink yes\n");
@@ -294,6 +294,49 @@ public sealed class LocalSocketForwardingTests : IDisposable
         {
             await Assert.That(Path.GetFullPath(client.LocalSocketForwardings.Single().LocalSocketPath)).IsEqualTo(stale);
             await Assert.That(await ExchangeAsync(new UnixDomainSocketEndPoint(stale), "fresh")).IsEqualTo("FRESH");
+        }
+    }
+
+    /// <summary>Leaves a socket file nobody listens on. .NET deletes the file it bound when the socket closes, so it is moved away first.</summary>
+    private static void LeaveSocketFile(string path)
+    {
+        using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        socket.Bind(new UnixDomainSocketEndPoint(path + "0"));
+        File.Move(path + "0", path);
+    }
+
+    [Test]
+    public async Task StreamLocalBindUnlink_RemovesNothingButASocket()
+    {
+        // As OpenSSH 10.7 (#551): a mistyped path must not cost a file.
+        var file = Path.Combine(_dir, "notes.txt");
+        await File.WriteAllTextAsync(file, "not a socket");
+        var config = $" LocalForward \"{file}\" db:1\n StreamLocalBindUnlink yes\n";
+        var (server, client) = await ConnectByConfigAsync(config);
+        await using (server)
+        await using (client)
+        {
+            await Assert.That(client.LocalSocketForwardings).IsEmpty();
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("not a socket");
+        await Assert.ThrowsAsync<SshException>(() => ConnectByConfigAsync(config + " ExitOnForwardFailure yes\n"));
+
+        // A link is not a socket, even when it leads to one. (Creating links needs a privilege on Windows.)
+        if (!OperatingSystem.IsWindows())
+        {
+            var target = Path.Combine(_dir, "target.sock");
+            var link = Path.Combine(_dir, "link.sock");
+            LeaveSocketFile(target);
+            File.CreateSymbolicLink(link, target);
+            (server, client) = await ConnectByConfigAsync($" LocalForward \"{link}\" db:1\n StreamLocalBindUnlink yes\n");
+            await using (server)
+            await using (client)
+            {
+                await Assert.That(client.LocalSocketForwardings).IsEmpty();
+            }
+
+            await Assert.That(new FileInfo(link).LinkTarget).IsEqualTo(target);
         }
     }
 

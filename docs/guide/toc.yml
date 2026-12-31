@@ -49,6 +49,8 @@
           href: ../how-to/verify-host-keys.md
         - name: Choose algorithms and authentication methods
           href: ../how-to/algorithms-and-authentication-order.md
+        - name: Scan a server's algorithms
+          href: ../how-to/scan-servers.md
     - name: Authentication
       items:
         - name: Keys and the SSH agent

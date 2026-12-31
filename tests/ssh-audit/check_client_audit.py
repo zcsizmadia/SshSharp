@@ -34,6 +34,11 @@ ACCEPTED = {
     "using encrypt-and-MAC mode",
 }
 
+# Names newer than the pinned ssh-audit (3.9.0), which rates any name it does not know as a failure: the ML-DSA hybrids of OpenSSH 10.7
+# (#487). Remove them once ssh-audit knows them, so its rating counts.
+UNKNOWN = "using unknown algorithm"
+TOO_NEW_FOR_SSH_AUDIT = {"ssh-mldsa44-ed25519", "ssh-mldsa87-p384"}
+
 SECTIONS = (("kex", "key exchange"), ("key", "host key"), ("enc", "cipher"), ("mac", "MAC"))
 POST_QUANTUM = ("mlkem", "sntrup761")
 STRICT_KEX = "kex-strict-c-v00@openssh.com"
@@ -62,7 +67,7 @@ def main(argv):
                 problems.append(f"{kind} {name} is offered in FIPS mode")
 
             for level, text in ratings:
-                if text not in ACCEPTED:
+                if text not in ACCEPTED and not (text == UNKNOWN and name in TOO_NEW_FOR_SSH_AUDIT):
                     problems.append(f"{kind} {name}: [{level}] {text}")
 
             shown = "; ".join(f"[{level}] {text}" for level, text in ratings) or "ok"

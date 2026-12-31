@@ -17,7 +17,8 @@ The **namespace** (`"file"` here) says what the signature is for: git uses `git`
 application can use its own (`backup@example.com`). A signature is valid only for its namespace, so one made for one purpose
 cannot be passed off as another.
 
-Any key works, Ed25519, ECDSA or RSA (signed with `rsa-sha2-512`), including a key held by an agent, which never leaves the
+Any key works, Ed25519, ECDSA, RSA (signed with `rsa-sha2-512`) or a
+[post-quantum ML-DSA hybrid](how-to/agent-and-keys.md#post-quantum-keys) <span class="badge text-bg-primary">1.5</span>, including a key held by an agent, which never leaves the
 agent:
 
 ```csharp
@@ -74,6 +75,9 @@ release@example.com     valid-after="20260101",valid-before="20271231Z" ecdsa-sh
   and a signature cannot show that the restriction was kept.
 - **`valid-after`** and **`valid-before`** bound when the key is accepted: `YYYYMMDD`, `YYYYMMDDHHMM` or `YYYYMMDDHHMMSS`,
   in local time, or UTC with a trailing `Z`. Checks use the current time unless `time:` is given.
+- **`touch-required`**, **`verify-required`** and their `no-` forms (OpenSSH 10.7) <span class="badge text-bg-primary">1.5</span> say what a FIDO security key's signature
+  must show: a touch, or a PIN or fingerprint. They are read, so a file that uses them loads, and as in `ssh-keygen` they mean nothing
+  for other keys. SshSharp does not verify FIDO signatures: `Verify` returns `false` for one, with or without these options.
 
 A malformed line, an option this library does not know, or an option given twice rejects the whole file with the line number, as `ssh-keygen`
 does, rather than skipping a line that may have been meant to restrict a key.

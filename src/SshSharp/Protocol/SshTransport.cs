@@ -113,8 +113,8 @@ internal sealed class SshTransport : IAsyncDisposable
         ? new AgentBinding(hostKey.Presented, sessionId, signature)
         : null;
 
-    /// <summary>The host key algorithms the server offered in its first KEXINIT; set before negotiation, so also when it fails.</summary>
-    public IReadOnlyList<string>? ServerHostKeyAlgorithms { get; private set; }
+    /// <summary>What the server offered in its first KEXINIT; set before negotiation, so also when it fails.</summary>
+    public KexInitMessage? ServerInit { get; private set; }
 
     /// <summary>How many key exchanges have completed, including the first.</summary>
     public int KeyExchangeCount { get; private set; }
@@ -394,7 +394,7 @@ internal sealed class SshTransport : IAsyncDisposable
         var serverInit = KexInitMessage.Parse(serverInitPayload);
         if (initial)
         {
-            ServerHostKeyAlgorithms = serverInit.ServerHostKeyAlgorithms;
+            ServerInit = serverInit;
         }
 
         var negotiated = AlgorithmNegotiator.Negotiate(clientInit, serverInit, _options.Preferences.RequirePostQuantum);
@@ -1051,7 +1051,7 @@ internal sealed class SshTransport : IAsyncDisposable
             throw new SshHostKeyException($"The server's RSA host key is only {key.KeySizeBits} bits (minimum {_options.MinimumRsaBits}).");
         }
 
-        // As OpenSSH master's RequiredRSASize: a host certificate's RSA authority is held to the same minimum as an RSA host key. The
+        // As OpenSSH 10.7's RequiredRSASize: a host certificate's RSA authority is held to the same minimum as an RSA host key. The
         // certificate's own check only refuses an authority under 2048 bits, whatever the setting.
         if (certificate is not null && _options.MinimumRsaBits > SshClientOptions.DefaultMinimumRsaBits)
         {

@@ -79,13 +79,21 @@ public static class SshScpExtensions
 
         await using var scp = await ScpChannel.StartAsync(client, options, "-r -t", remotePath, cancellationToken).ConfigureAwait(false);
         await scp.ReadAckAsync(cancellationToken).ConfigureAwait(false);
-        await SendDirectoryAsync(scp, root, root.Name, options, cancellationToken).ConfigureAwait(false);
+        await SendDirectoryAsync(scp, root, root.Name, 0, options, cancellationToken).ConfigureAwait(false);
         await scp.FinishAsync(cancellationToken).ConfigureAwait(false);
         return scp.Transferred;
     }
 
-    private static async Task SendDirectoryAsync(ScpChannel scp, DirectoryInfo directory, string relative, SshScpOptions options, CancellationToken cancellationToken)
+    /// <summary>How many directories deep a tree may be, the top one included, as OpenSSH 10.7's scp limits both directions.</summary>
+    private const int MaxDepth = 64;
+
+    private static async Task SendDirectoryAsync(ScpChannel scp, DirectoryInfo directory, string relative, int depth, SshScpOptions options, CancellationToken cancellationToken)
     {
+        if (depth >= MaxDepth)
+        {
+            throw new IOException($"The local tree is deeper than {MaxDepth} levels.");
+        }
+
         if (options.Preserve)
         {
             await scp.SendLineAsync(TimesLine(directory.LastWriteTimeUtc, directory.LastAccessTimeUtc), cancellationToken).ConfigureAwait(false);
@@ -109,7 +117,7 @@ public static class SshScpExtensions
             }
 
             scp.CountDirectory();
-            await SendDirectoryAsync(scp, child, $"{relative}/{child.Name}", options, cancellationToken).ConfigureAwait(false);
+            await SendDirectoryAsync(scp, child, $"{relative}/{child.Name}", depth + 1, options, cancellationToken).ConfigureAwait(false);
         }
 
         await scp.SendLineAsync("E", cancellationToken).ConfigureAwait(false);
@@ -305,6 +313,11 @@ public static class SshScpExtensions
                 {
                     var (mode, _, name) = ParseEntry(await scp.ReadLineAsync(cancellationToken).ConfigureAwait(false))
                         ?? throw await scp.FailureAsync("The remote scp sent a malformed directory line.").ConfigureAwait(false);
+                    if (depth >= MaxDepth)
+                    {
+                        throw new SshException(SshFailureReason.TransferFailed, $"The remote tree is deeper than {MaxDepth} levels.");
+                    }
+
                     sink.EnterDirectory(name, mode, times);
                     if (depth++ > 0)
                     {

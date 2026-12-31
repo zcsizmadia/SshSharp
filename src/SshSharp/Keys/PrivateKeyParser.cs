@@ -133,6 +133,8 @@ internal static class PrivateKeyParser
             }
             else
             {
+                RefuseUnreadableType(publicBlob);
+
                 // AEAD ciphers append their tag after the encrypted section.
                 var decrypted = OpenSshKeyDecryptor.Decrypt(cipher, kdf, kdfOptions, privateSection, ref reader, passphrase);
                 try
@@ -191,34 +193,12 @@ internal static class PrivateKeyParser
                 };
                 var point = reader.ReadString();
                 var d = reader.ReadMpint();
-                if ("ecdsa-sha2-" + curve.Name != type || point.Length != 1 + (2 * curve.FieldSize) || point[0] != 4 || d.Length > curve.FieldSize)
+                if ("ecdsa-sha2-" + curve.Name != type)
                 {
                     throw new FormatException("The ECDSA private key is malformed.");
                 }
 
-                var parameters = new ECParameters
-                {
-                    Curve = curve.Curve,
-                    Q = new ECPoint { X = point.Slice(1, curve.FieldSize).ToArray(), Y = point[(1 + curve.FieldSize)..].ToArray() },
-                    D = new byte[curve.FieldSize],
-                };
-                d.CopyTo(parameters.D.AsSpan(curve.FieldSize - d.Length));
-                var ecdsa = ECDsa.Create();
-                try
-                {
-                    ecdsa.ImportParameters(parameters);
-                }
-                catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException)
-                {
-                    ecdsa.Dispose();
-                    throw new FormatException("The ECDSA private key is not valid for its curve.", ex);
-                }
-                finally
-                {
-                    CryptographicOperations.ZeroMemory(parameters.D);
-                }
-
-                key = new SshPrivateKey.EcdsaKey(curve, ecdsa, Comment(ref reader));
+                key = EcdsaFromFields(curve, point, d, Comment(ref reader));
                 break;
             }
 
@@ -233,6 +213,21 @@ internal static class PrivateKeyParser
                 RequireRsaSize(n.TrimStart((byte)0).Length * 8);
                 key = SshPrivateKey.RsaKey.FromComponents(n, e, d, iqmp, p, q, Comment(ref reader));
                 break;
+            }
+
+            case SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384:
+            {
+                if (!CompositeMlDsa.IsSupported)
+                {
+                    throw new FormatException(CompositeMlDsa.NotSupported(type).Message);
+                }
+
+#if NET10_0_OR_GREATER
+                key = CompositeKey.Read(type == SshAlgorithms.MlDsa44Ed25519 ? CompositeMlDsa.MlDsa44Ed25519 : CompositeMlDsa.MlDsa87P384, ref reader);
+                break;
+#else
+                goto default;
+#endif
             }
 
             default:
@@ -270,7 +265,57 @@ internal static class PrivateKeyParser
         }
     }
 
-    private static string? Comment(ref SshReader reader)
+    /// <summary>
+    /// The public key in an encrypted file is in clear, so a type that cannot be used is refused before the passphrase is needed: nobody is
+    /// asked for the passphrase of a security key's file, or of an ML-DSA hybrid where the platform has no ML-DSA (both default identity files).
+    /// </summary>
+    private static void RefuseUnreadableType(byte[] publicBlob)
+    {
+        var type = new SshReader(publicBlob).ReadUtf8String();
+        if (type is SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384 && !CompositeMlDsa.IsSupported)
+        {
+            throw new FormatException(CompositeMlDsa.NotSupported(type).Message);
+        }
+
+        if (type is "sk-ssh-ed25519@openssh.com" or "sk-ecdsa-sha2-nistp256@openssh.com" or SshAlgorithms.SkEcdsaNistp384)
+        {
+            throw new FormatException($"Unsupported private key type '{type}'.");
+        }
+    }
+
+    internal static SshPrivateKey.EcdsaKey EcdsaFromFields(NistCurve curve, ReadOnlySpan<byte> point, ReadOnlySpan<byte> d, string? comment)
+    {
+        if (point.Length != 1 + (2 * curve.FieldSize) || point[0] != 4 || d.Length > curve.FieldSize)
+        {
+            throw new FormatException("The ECDSA private key is malformed.");
+        }
+
+        var parameters = new ECParameters
+        {
+            Curve = curve.Curve,
+            Q = new ECPoint { X = point.Slice(1, curve.FieldSize).ToArray(), Y = point[(1 + curve.FieldSize)..].ToArray() },
+            D = new byte[curve.FieldSize],
+        };
+        d.CopyTo(parameters.D.AsSpan(curve.FieldSize - d.Length));
+        var ecdsa = ECDsa.Create();
+        try
+        {
+            ecdsa.ImportParameters(parameters);
+        }
+        catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException)
+        {
+            ecdsa.Dispose();
+            throw new FormatException("The ECDSA private key is not valid for its curve.", ex);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(parameters.D);
+        }
+
+        return new SshPrivateKey.EcdsaKey(curve, ecdsa, comment);
+    }
+
+    internal static string? Comment(ref SshReader reader)
     {
         var comment = Encoding.UTF8.GetString(reader.ReadString());
         return comment.Length == 0 ? null : comment;

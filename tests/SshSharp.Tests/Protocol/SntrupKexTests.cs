@@ -15,7 +15,7 @@ public class SntrupKexTests
         var index = defaults.IndexOf(SshAlgorithms.Sntrup761X25519Sha512);
         await Assert.That(index).IsEqualTo(SshAlgorithms.HasMlKem ? 3 : 0);
         await Assert.That(defaults[index + 1]).IsEqualTo(SshAlgorithms.Sntrup761X25519Sha512OpenSsh);
-        await Assert.That(defaults[index + 2]).IsEqualTo(SshAlgorithms.Curve25519Sha256);
+        await Assert.That(defaults[index + 2]).IsEqualTo(SshAlgorithms.EcdhNistp384);
         await Assert.That(SshAlgorithms.IsPostQuantum(SshAlgorithms.Sntrup761X25519Sha512)).IsTrue();
         await Assert.That(SshAlgorithms.IsPostQuantum(SshAlgorithms.Sntrup761X25519Sha512OpenSsh)).IsTrue();
         await Assert.That(AlgorithmPreferences.Fips().Kex).DoesNotContain(SshAlgorithms.Sntrup761X25519Sha512);

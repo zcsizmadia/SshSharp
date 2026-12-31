@@ -30,7 +30,8 @@ internal abstract class VerifyingKey
     /// <summary>The wire encoding of the key.</summary>
     public ReadOnlyMemory<byte> Blob { get; }
 
-    /// <summary>The key size in bits (256 for Ed25519, the curve size for ECDSA, the modulus size for RSA), for key-strength policy checks.</summary>
+    /// <summary>The key size in bits (256 for Ed25519, the curve size for ECDSA, the modulus size for RSA, and what
+    /// <c>ssh-keygen -l</c> prints for the ML-DSA hybrids), for key-strength policy checks.</summary>
     public abstract int KeySizeBits { get; }
 
     /// <summary>The OpenSSH-style SHA-256 fingerprint: <c>SHA256:</c> followed by unpadded base64.</summary>
@@ -47,6 +48,8 @@ internal abstract class VerifyingKey
             SshAlgorithms.SshEd25519 => ParseEd25519(ref reader, copy),
             SshAlgorithms.EcdsaNistp256 or SshAlgorithms.EcdsaNistp384 or SshAlgorithms.EcdsaNistp521 => ParseEcdsa(type, ref reader, copy),
             "ssh-rsa" => ParseRsa(ref reader, copy),
+            SshAlgorithms.MlDsa44Ed25519 => ParseComposite(CompositeMlDsa.MlDsa44Ed25519, ref reader, copy),
+            SshAlgorithms.MlDsa87P384 => ParseComposite(CompositeMlDsa.MlDsa87P384, ref reader, copy),
             _ => throw new SshProtocolException($"Unsupported host key type '{ServerText.Clean(type, 64)}'."),
         };
         if (!reader.IsEmpty)
@@ -86,6 +89,9 @@ internal abstract class VerifyingKey
         }
     }
 
+    /// <summary>Whether this platform can check the key's signatures: false for an ML-DSA hybrid where it has no ML-DSA.</summary>
+    public virtual bool CanVerify => true;
+
     /// <summary>Whether this key can verify signatures made with <paramref name="algorithm"/>.</summary>
     protected abstract bool SupportsAlgorithm(string algorithm);
 
@@ -113,6 +119,47 @@ internal abstract class VerifyingKey
             throw new SshProtocolException($"Curve '{ServerText.Clean(id, 64)}' does not match key type '{type}'.");
         }
 
+        return EcdsaFromPoint(type, curve, point, blob);
+    }
+
+    /// <summary>
+    /// An ML-DSA hybrid key: <c>string (ML-DSA public key || classic)</c>, where the classic half is the 32 Ed25519 bytes, or P-384's
+    /// point as a string. It is read on every platform; checking a signature needs the platform's ML-DSA.
+    /// </summary>
+    private static CompositePublicKey ParseComposite(CompositeMlDsa scheme, ref SshReader reader, byte[] blob)
+    {
+        var composite = reader.ReadString();
+        if (composite.Length < scheme.PublicKeySize)
+        {
+            throw new SshProtocolException($"The {scheme.KeyType} public key is too short.");
+        }
+
+        var half = composite[scheme.PublicKeySize..];
+        VerifyingKey classic;
+        if (scheme == CompositeMlDsa.MlDsa44Ed25519)
+        {
+            if (half.Length != Ed25519.PublicKeySize)
+            {
+                throw new SshProtocolException("An Ed25519 public key must be 32 bytes.");
+            }
+
+            classic = new Ed25519PublicKey(half.ToArray(), []);
+        }
+        else
+        {
+            var point = new SshReader(half);
+            classic = EcdsaFromPoint(SshAlgorithms.EcdsaNistp384, NistCurve.P384, point.ReadString(), []);
+            if (!point.IsEmpty)
+            {
+                throw new SshProtocolException("Trailing data after the public key.");
+            }
+        }
+
+        return new CompositePublicKey(scheme, composite[..scheme.PublicKeySize].ToArray(), classic, blob);
+    }
+
+    private static EcdsaPublicKey EcdsaFromPoint(string type, NistCurve curve, ReadOnlySpan<byte> point, byte[] blob)
+    {
         var fieldSize = curve.FieldSize;
         if (point.Length != 1 + (2 * fieldSize) || point[0] != 4)
         {
@@ -152,6 +199,28 @@ internal abstract class VerifyingKey
         }
 
         return new RsaPublicKey(new RSAParameters { Exponent = exponent, Modulus = modulus }, blob);
+    }
+
+    /// <summary>A signature is the ML-DSA half, then the classic half as its own algorithm encodes it; both must verify.</summary>
+    private sealed class CompositePublicKey(CompositeMlDsa scheme, byte[] mlDsaKey, VerifyingKey classic, byte[] blob) : VerifyingKey(scheme.KeyType, blob)
+    {
+        public override int KeySizeBits => scheme == CompositeMlDsa.MlDsa44Ed25519 ? 512 : 640;
+
+        public override bool CanVerify => CompositeMlDsa.IsSupported;
+
+        protected override bool SupportsAlgorithm(string algorithm) => algorithm == KeyType;
+
+        protected override bool VerifyRaw(string algorithm, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> data)
+        {
+            if (signature.Length <= scheme.SignatureSize)
+            {
+                return false;
+            }
+
+            var representative = scheme.Representative(data);
+            return scheme.Verify(mlDsaKey, representative, signature[..scheme.SignatureSize])
+                && classic.VerifyRaw(classic.KeyType, signature[scheme.SignatureSize..], representative);
+        }
     }
 
     private sealed class Ed25519PublicKey(byte[] key, byte[] blob) : VerifyingKey(SshAlgorithms.SshEd25519, blob)

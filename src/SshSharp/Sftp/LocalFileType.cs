@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace SshSharp.Sftp;
 
 /// <summary>
-/// Whether a local path is a regular file. .NET has no public API for the file type on Unix, and opening a FIFO blocks until a writer
+/// What kind of file a local path is. .NET has no public API for the file type on Unix, and opening a FIFO blocks until a writer
 /// comes (with no way to cancel), so a directory upload asks the runtime's own native shim (<c>SystemNative_LStat</c> in
 /// libSystem.Native, part of every .NET runtime on Unix), whose file-status layout and type bits are the same on every platform.
 /// </summary>
@@ -47,6 +47,64 @@ internal static class LocalFileType
             return true;
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="path"/> itself (not what a link there leads to) is a Unix socket. False when there is nothing, or the type
+    /// cannot be told: the caller deletes what this is true for.
+    /// </summary>
+    public static bool IsSocket(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return IsWindowsSocket(path);
+        }
+
+        if (Volatile.Read(ref s_unavailable) != 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            var status = new byte[256];
+            return LStat(path, status) == 0 && (MemoryMarshal.Read<int>(status.AsSpan(4)) & TypeMask) == Socket;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            Volatile.Write(ref s_unavailable, 1);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Windows keeps a Unix socket as a reparse point with a tag of its own. The tag is in the directory entry (WIN32_FIND_DATAW's
+    /// dwReserved0), which .NET does not expose; a link has another tag.
+    /// </summary>
+    private static bool IsWindowsSocket(string path)
+    {
+        const uint ReparsePoint = 0x400; // FILE_ATTRIBUTE_REPARSE_POINT
+        const uint UnixSocketTag = 0x80000023; // IO_REPARSE_TAG_AF_UNIX
+        const int TagOffset = 36; // after the attributes, three FILETIMEs and the two halves of the size
+
+        var data = new byte[592]; // sizeof(WIN32_FIND_DATAW)
+        var handle = FindFirstFile(path, data);
+        if (handle == -1)
+        {
+            return false;
+        }
+
+        FindClose(handle);
+        return (MemoryMarshal.Read<uint>(data) & ReparsePoint) != 0 && MemoryMarshal.Read<uint>(data.AsSpan(TagOffset)) == UnixSocketTag;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "FindFirstFileW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint FindFirstFile(string fileName, [Out] byte[] findData);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FindClose(nint handle);
 
     [DllImport("libSystem.Native", EntryPoint = "SystemNative_LStat")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

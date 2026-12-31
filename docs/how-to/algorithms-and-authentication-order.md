@@ -97,7 +97,9 @@ flowchart LR
   platform without ML-KEM) fails before the network is touched, with an `ArgumentException` (an `SshException` for ssh_config's
   `KexAlgorithms`) that says so.
 - **It covers the key exchange only**, which protects the traffic from being recorded now and decrypted later. Host keys and user
-  keys still sign classically (`ssh-ed25519`, ECDSA, RSA); post-quantum signatures are a separate matter.
+  keys may still sign classically (`ssh-ed25519`, ECDSA, RSA). Post-quantum signatures are the keys' own matter: see
+  [Post-quantum keys](agent-and-keys.md#post-quantum-keys).
+- To find the servers that lack one first, see [Scan a server's algorithms](scan-servers.md#find-the-servers-without-a-post-quantum-key-exchange).
 - Servers that have a hybrid: OpenSSH 8.5 and later (`sntrup761x25519-sha512@openssh.com`), and 9.9 and later (`mlkem768x25519-sha256`).
 
 ## Choose which keys are offered, and how they sign
@@ -110,7 +112,8 @@ that name does. A key is offered only with an algorithm the list allows, and is 
 | Ed25519, ECDSA | its type: `ssh-ed25519`, `ecdsa-sha2-nistp256` (or 384, 521) |
 | RSA | `rsa-sha2-512` and `rsa-sha2-256` (never SHA-1 `ssh-rsa`) |
 | FIDO security key, through an agent | `sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com` |
-| A key with its certificate | the certificate's, such as `ssh-ed25519-cert-v01@openssh.com`; the plain name does not allow it |
+| ML-DSA hybrid | its type: `ssh-mldsa44-ed25519`, `ssh-mldsa87-p384` |
+| A key with its certificate | the certificate's, such as `ssh-ed25519-cert-v01@openssh.com` or `ssh-mldsa44-ed25519-cert`; the plain name does not allow it |
 
 Offer only Ed25519 keys, whatever else the application or the agent holds:
 
@@ -169,7 +172,7 @@ while a certificate's authority is checked after that.
 
 ```mermaid
 flowchart LR
-    builtin["SshSharp's set<br/>Ed25519, ECDSA, RSA SHA-2"] --> list["CASignatureAlgorithms<br/>(can only remove)"]
+    builtin["SshSharp's set<br/>Ed25519, ECDSA, RSA SHA-2, ML-DSA hybrids"] --> list["CASignatureAlgorithms<br/>(can only remove)"]
     list --> check{"The authority signed<br/>with one of them?"}
     check -- yes --> cert["The certificate is checked:<br/>validity, principals"]
     check -- no --> plain["Unusable: warning logged,<br/>key checked as a plain key"]
@@ -182,12 +185,14 @@ flowchart LR
   example `Only` with a cipher `FipsMode` excludes) throws `ArgumentException` before anything is sent.
 - **FIPS mode still applies.** With `FipsMode = true`, the algorithms it excludes are removed from your transport lists too (not from `PubkeyAcceptedAlgorithms`); see
   [FIPS mode](fips-mode.md).
-- **ML-KEM needs the platform.** The `mlkem*` methods are accepted everywhere but offered only on .NET 10 and later with platform ML-KEM, so
+- **ML-KEM and ML-DSA need the platform.** The `mlkem*` methods and the `ssh-mldsa*` algorithms are accepted everywhere but offered only on .NET 10 and later with platform ML-KEM and ML-DSA, so
   the same options work on .NET 8.
-- **Host certificates.** When the host key verifier trusts a certificate authority for the host, the certificate versions of the
-  allowed host key algorithms are asked for first, as `ssh` does, with the defaults or an `Append` or `Remove` list (whose patterns
-  remove certificate algorithms too). A list that sets the order itself (`Only`, `Prepend`) is used as written, as `ssh` uses an
-  explicit `HostKeyAlgorithms`: list the certificate algorithms in it, for example
+- **Host keys the client can check come first.** With the defaults, or an `Append`, `Prepend` or `Remove` list, the client asks
+  first for the key types already known for the host <span class="badge text-bg-primary">1.5</span>, as `ssh` does. When the host key verifier trusts a certificate authority
+  for the host, the certificate versions of the allowed algorithms go before those (a `Remove` list's patterns remove certificate
+  algorithms too). `Prepend` is included since 1.5, as in OpenSSH 10.7. See
+  [Servers with several host keys](verify-host-keys.md#servers-with-several-host-keys). Only a list that replaces the defaults
+  (`Only`) is used as written, as `ssh` uses a plain `HostKeyAlgorithms`: list the certificate algorithms in it, for example
   `SshAlgorithmList.Only("ssh-ed25519-cert-v01@openssh.com")` to accept the host's certificate only.
 - **Strict key exchange** (the Terrapin fix) and `ext-info-c` are always offered; they are not part of `KexAlgorithms`.
 - **What was negotiated:** `client.Algorithms`, also for an audit log.

@@ -30,7 +30,7 @@ still log in, but no Kerberos ticket is delegated), forwards no agent, and forwa
 `DynamicForward` nor any asked for later, which throw `SshHostKeyException`. A warning is logged. See
 [Verify host keys](how-to/verify-host-keys.md#a-changed-key-under-no). `@revoked` entries
 reject a key in every mode, and one written without a port (`@revoked server.example <key>`) rejects it on every port of the
-host, as in OpenSSH master, in its next release
+host, as in OpenSSH 10.7
 ([d62150ded3](https://github.com/openssh/openssh-portable/commit/d62150ded3)). `@cert-authority`
 entries accept host certificates signed by that authority for the host (one that cannot be used falls back to its plain key,
 [as in `ssh`](#host-certificates-that-cannot-be-used)). The `known_hosts` format is fully supported:
@@ -52,6 +52,11 @@ var verifier = new KnownHostsVerifier([knownHostsPath])
     },
 };
 ```
+
+A server usually has several host keys, of different types, and presents one. As `ssh` does, the client asks first for the types
+`known_hosts` already has for the host <span class="badge text-bg-primary">1.5</span>, so a host known by its RSA key alone is checked against that key even when the
+server also has an Ed25519 one. `AcceptNew`'s refusal of another key type is then left for a server that no longer has any key of
+a recorded type. See [Servers with several host keys](how-to/verify-host-keys.md#servers-with-several-host-keys).
 
 `UpdateHostKeys = true` (`UpdateHostKeys yes`) keeps `known_hosts` in step with the keys the server announces after login:
 keys it proves it holds are added, and this host's keys it no longer announces are removed (that needs no proof, as in `ssh`), so
@@ -75,9 +80,9 @@ the connection was not trusted through the user's own file:
 flowchart TD
     A[Server announces its host keys] --> C{"Connection's key in a user<br/>known_hosts file, before this connection?"}
     C -- "no (global file, KnownHostsCommand,<br/>AcceptNew just recorded it, changed key let through)" --> S[Leave known_hosts alone]
-    C -- yes --> L{"A line for the host that is a wildcard,<br/>names more than host and address,<br/>or is @cert-authority / @revoked?"}
+    C -- yes --> L{"A line for the host that is a wildcard,<br/>names more than this host and an address,<br/>or is @cert-authority / @revoked?"}
     L -- yes --> S
-    L -- no --> O{"An announced key, or one to remove,<br/>also recorded under another name?"}
+    L -- no --> O{"A key to remove<br/>also recorded under another name?"}
     O -- yes --> S
     O -- no --> U["Remove keys no longer announced;<br/>add new ones once proven"]
 ```
@@ -87,10 +92,12 @@ flowchart TD
   only, so that connection records it and nothing else; the update starts with the next connection. A key you accept at the
   `AskHostKey` prompt counts as confirmed, and updates on the same connection.
 - **Only lines `ssh` writes itself.** One `@cert-authority` or `@revoked` line for the host (even `@cert-authority *.example.com`),
-  a wildcard line, or a line naming more than `host,address` cancels the whole update: those lines are yours, and may stand for
-  other hosts too.
-- **One key, one set of names.** When an announced key, or a key about to be removed, is also recorded under another name or
-  address, nothing changes, so the names of one host do not end up with different keys.
+  a wildcard line, or a line with a list other than this host's name and an address (`host,address`) cancels the whole update:
+  those lines are yours, and may stand for other hosts too. Two names on a line (`host,alias`) count as such a list since 1.5, as in
+  OpenSSH 10.7.
+- **One key, one set of names.** When a key about to be removed is also recorded under another name or address, nothing changes, so
+  the names of one host do not end up with different keys. New keys are learned even when an announced key is recorded under another
+  name <span class="badge text-bg-primary">1.5</span>, as in OpenSSH 10.7: a host known under two names learns them for the name you connect to.
 - **Host certificates** are never used for an update.
 
 > [!WARNING]
@@ -150,7 +157,7 @@ with the home directory (and so the user's name) in it.
 As with ssh, a file that cannot be read, or a KRL that is malformed or uses a section or critical extension this library does
 not know, refuses every host key ("Error checking host key ... in the revoked keys file (RevokedHostKeys): ..." and what is wrong,
 such as "the file does not exist"): a revocation list that cannot be checked must not let a revoked key through. In a text list of
-keys, a malformed certificate line of a type SshSharp accepts (Ed25519, ECDSA, RSA, FIDO) does the same, while lines that are not
+keys, a malformed certificate line of a type SshSharp accepts (Ed25519, ECDSA, RSA, ML-DSA hybrids, FIDO) does the same, while lines that are not
 keys, plain keys that do not parse and certificates of types SshSharp never accepts (DSA) are skipped, as OpenSSH skips them.
 A line ends at a NUL byte, as ssh reads it. A KRL that names a certificate as a certificate authority is malformed: no
 certificate is signed by one. A KRL's signature sections are read but not verified; the file is trusted as local configuration.
@@ -201,6 +208,8 @@ with ones you got another way (the server's console or its provisioning output) 
 or keeps to FIPS-approved algorithms (`FipsMode`); `Timeout` bounds each connection (5 seconds, as `ssh-keyscan -T`;
 `Timeout.InfiniteTimeSpan` for none). For a host behind a jump host, pass a callback that opens each connection:
 `SshClient.ScanHostKeysAsync(ct => new ValueTask<Stream>(jump.OpenTcpTunnelAsync("internal-host", 22, ct)))`.
+
+For the algorithms a server offers rather than its keys, see [Scan a server's algorithms](how-to/scan-servers.md) <span class="badge text-bg-primary">1.5</span>.
 
 ## After connecting
 

@@ -469,7 +469,7 @@ public class SshSignatureTests
     [Test]
     public async Task AllowedSigners_RefuseACertificateItsAuthoritySignedWithSha1()
     {
-        // As OpenSSH master (9327423571): a cert-authority line does not vouch for a certificate the authority signed with ssh-rsa
+        // As OpenSSH 10.7 (9327423571): a cert-authority line does not vouch for a certificate the authority signed with ssh-rsa
         // (SHA-1), whatever the authority's key; the same certificate signed with rsa-sha2-256 is accepted.
         using var rsa = System.Security.Cryptography.RSA.Create(2048);
         using var authority = SshPrivateKey.Parse(TestKeys.OpenSshRsa(rsa.ExportParameters(true), out _));
@@ -505,6 +505,36 @@ public class SshSignatureTests
         using var key = Generate(SshKeyType.Ed25519, 0);
         await Assert.That(() => SshAllowedSigners.Parse($"# first\nalice@example.com {options} {KeyText(key)}"))
             .Throws<FormatException>().WithMessageContaining("line 2");
+    }
+
+    [Test]
+    [Arguments("touch-required")]
+    [Arguments("no-touch-required")]
+    [Arguments("verify-required")]
+    [Arguments("no-verify-required")]
+    [Arguments("Touch-Required,verify-required,namespaces=\"git\"")]
+    [Arguments("touch-required,no-touch-required")]
+    public async Task TheSecurityKeyOptions_AreRead_AndApplyToNoOtherKey(string options)
+    {
+        // OpenSSH 10.7 (#552). They ask something of a FIDO signature; ssh-keygen ignores them for any other key.
+        using var key = Generate(SshKeyType.Ed25519, 0);
+        using var other = Generate(SshKeyType.Ed25519, 0);
+        var signers = SshAllowedSigners.Parse($"alice@example.com {options} {KeyText(key)}\nbob@example.com {KeyText(other)}");
+        await Assert.That(signers.Count).IsEqualTo(2);
+        var signature = await SshSignature.SignAsync(key, Message, "git");
+        await Assert.That(signers.Verify(signature, "alice@example.com", Message, "git")).IsTrue();
+    }
+
+    [Test]
+    [Arguments("touch-required=\"yes\"")]
+    [Arguments("verify-required=\"\"")]
+    [Arguments("no-cert-authority")]
+    [Arguments("touch-required,touch-required")]
+    public async Task AMalformedSecurityKeyOption_RejectsTheFile(string options)
+    {
+        using var key = Generate(SshKeyType.Ed25519, 0);
+        await Assert.That(() => SshAllowedSigners.Parse($"alice@example.com {options} {KeyText(key)}"))
+            .Throws<FormatException>().WithMessageContaining("line 1");
     }
 
     [Test]

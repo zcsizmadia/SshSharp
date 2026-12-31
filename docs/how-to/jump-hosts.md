@@ -114,6 +114,8 @@ pinned key).
 
 [!code-csharp[](../snippets/Connecting.cs#scan-jump)]
 
+`ScanServerAsync` takes a tunnel the same way ([Scan a server's algorithms](scan-servers.md#scan-a-server-behind-a-jump-host)).
+
 ## Notes and pitfalls
 
 - **Credentials go to the destination only.** When connecting by alias, `SshConfigConnectOptions.Password`, the

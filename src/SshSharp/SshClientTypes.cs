@@ -704,8 +704,10 @@ public sealed class SshClientOptions
     /// <summary>
     /// The host key algorithms to accept from the server, as ssh_config's <c>HostKeyAlgorithms</c>: for example
     /// <c>SshAlgorithmList.Only("ssh-ed25519")</c>. Certificate algorithms (<c>-cert-v01@openssh.com</c>) may be listed too. Null (the
-    /// default) accepts SshSharp's defaults. When the <see cref="HostKeyVerifier"/> trusts a certificate authority for the host, the
-    /// certificate versions of the allowed algorithms are asked for first, as ssh does. <see cref="FipsMode"/> still removes Ed25519.
+    /// default) accepts SshSharp's defaults. Unless the list replaces the defaults (<see cref="SshAlgorithmList.Only"/>), the client asks
+    /// first for what the <see cref="HostKeyVerifier"/> can check, as ssh does: host certificates when it trusts a certificate authority
+    /// for the host, and keys of the types it knows for the host (known_hosts lines, or pinned keys). <see cref="FipsMode"/> still
+    /// removes Ed25519.
     /// </summary>
     /// <exception cref="ArgumentException">A name is not a host key algorithm SshSharp implements.</exception>
     public SshAlgorithmList? HostKeyAlgorithms
@@ -793,7 +795,7 @@ public sealed class SshClientOptions
     /// <summary>
     /// The smallest RSA host key accepted, in bits, as ssh_config's <c>RequiredRSASize</c>; a smaller one fails the connection with an
     /// <see cref="SshHostKeyException"/>. Default 2048 (ssh's default is 1024). At least 1024, the least ssh accepts. A value above
-    /// 2048 also applies to the RSA authority that signed a host certificate, as in OpenSSH master; a certificate's authority is never
+    /// 2048 also applies to the RSA authority that signed a host certificate, as in OpenSSH 10.7; a certificate's authority is never
     /// accepted under 2048 bits, whatever the value.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 1024.</exception>

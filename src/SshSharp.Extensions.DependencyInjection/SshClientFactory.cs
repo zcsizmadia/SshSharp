@@ -216,7 +216,11 @@ internal sealed partial class SshClientFactory(
     {
         if (pins.Count > 0)
         {
-            return SshHostKeyVerifier.Pinned([.. pins.Select(p => SshEndpointOptionsValidator.ParsePin(p, out _)!)]);
+            // Keys rather than their fingerprints when every entry holds one: the client then asks the server for keys of those types.
+            var parsed = pins.Select(p => (Fingerprint: SshEndpointOptionsValidator.ParsePin(p, out var key, out _)!, Key: key)).ToArray();
+            return Array.TrueForAll(parsed, p => p.Key is not null)
+                ? SshHostKeyVerifier.Pinned([.. parsed.Select(p => p.Key!)])
+                : SshHostKeyVerifier.Pinned([.. parsed.Select(p => p.Fingerprint)]);
         }
 
         string[] knownHosts = knownHostsFiles.Count > 0
@@ -372,9 +376,11 @@ internal sealed class SshEndpointOptionsValidator(SshEndpointRegistry registry) 
     /// The SHA-256 fingerprint a <see cref="SshEndpointOptions.HostKeyFingerprints"/> entry pins: the entry itself when it is one, or the
     /// fingerprint of the key in a public key line or a known_hosts line. Null when it is none of them, with the reason in
     /// <paramref name="problem"/> (never the entry's text: a key line's comment is often a user and host name).
+    /// <paramref name="key"/> is the key itself, when the entry holds it.
     /// </summary>
-    internal static string? ParsePin(string? value, out string? problem)
+    internal static string? ParsePin(string? value, out SshPublicKey? key, out string? problem)
     {
+        key = null;
         const string Unreadable = "is not an OpenSSH SHA-256 fingerprint ('SHA256:' and 43 base64 characters, as ssh-keygen -lf prints), a " +
             "public key line (as a .pub file holds) or a known_hosts line";
         problem = null;
@@ -396,7 +402,7 @@ internal sealed class SshEndpointOptionsValidator(SshEndpointRegistry registry) 
             return null;
         }
 
-        if (SshPublicKey.TryParse(text, out var key))
+        if (SshPublicKey.TryParse(text, out key))
         {
             return key.Fingerprint;
         }
@@ -413,7 +419,8 @@ internal sealed class SshEndpointOptionsValidator(SshEndpointRegistry registry) 
         {
             try
             {
-                return entry.GetPublicKey().Fingerprint;
+                key = entry.GetPublicKey();
+                return key.Fingerprint;
             }
             catch (FormatException)
             {
@@ -452,7 +459,7 @@ internal sealed class SshEndpointOptionsValidator(SshEndpointRegistry registry) 
 
         for (var i = 0; i < pins.Count; i++)
         {
-            if (ParsePin(pins[i], out var problem) is null)
+            if (ParsePin(pins[i], out _, out var problem) is null)
             {
                 failures.Add($"{subject}: HostKeyFingerprints[{i}] {problem}.");
             }

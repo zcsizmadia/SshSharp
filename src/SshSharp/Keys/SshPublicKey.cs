@@ -12,7 +12,8 @@ namespace SshSharp;
 /// An SSH public key: what a <c>.pub</c> file, an <c>authorized_keys</c> line or a <c>known_hosts</c> line holds. Read one with
 /// <see cref="Parse"/> (a line of text) or <see cref="FromBlob"/> (the SSH wire format), and get one from a key the library already has:
 /// <see cref="SshPrivateKey.GetPublicKey"/>, <see cref="SshHostKey.GetPublicKey"/>, <see cref="Config.KnownHostsEntry.GetPublicKey"/>,
-/// <see cref="SshCertificate.GetPublicKey"/>. Key types: Ed25519, ECDSA (nistp256/384/521), RSA, and the FIDO security-key types
+/// <see cref="SshCertificate.GetPublicKey"/>. Key types: Ed25519, ECDSA (nistp256/384/521), RSA, the ML-DSA hybrids
+/// <c>ssh-mldsa44-ed25519</c> and <c>ssh-mldsa87-p384</c>, and the FIDO security-key types
 /// <c>sk-ssh-ed25519@openssh.com</c> and <c>sk-ecdsa-sha2-nistp256@openssh.com</c>.
 /// </summary>
 /// <remarks>
@@ -59,7 +60,8 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
     /// </summary>
     public string KeyType { get; }
 
-    /// <summary>The key size in bits: 256 for Ed25519, the curve size for ECDSA (256, 384, 521), the modulus size for RSA.</summary>
+    /// <summary>The key size in bits: 256 for Ed25519, the curve size for ECDSA (256, 384, 521), the modulus size for RSA,
+    /// and 512 or 640 for the ML-DSA hybrids, as <c>ssh-keygen -l</c> prints.</summary>
     public int KeySizeBits { get; }
 
     /// <summary>The comment that came with the key (often <c>user@host</c>), or null (never empty). It is not part of the key.</summary>
@@ -150,17 +152,23 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
     /// Verifies an SSH signature made by this key's private key over <paramref name="data"/>. The signature is in the SSH encoding
     /// (<c>string algorithm || string signature</c>, RFC 4253 section 6.6), as agents and <see cref="SshKeySigner"/> produce it, and its
     /// algorithm must be one the key type signs with: <c>ssh-ed25519</c>, the key's <c>ecdsa-sha2-*</c>, or <c>rsa-sha2-256</c> and
-    /// <c>rsa-sha2-512</c> for an RSA key (SHA-1 <c>ssh-rsa</c> signatures are refused).
+    /// <c>rsa-sha2-512</c> for an RSA key (SHA-1 <c>ssh-rsa</c> signatures are refused), or the name of an ML-DSA hybrid key.
     /// </summary>
     /// <param name="data">The data that was signed.</param>
     /// <param name="signature">The signature blob.</param>
     /// <returns>True when the signature is valid; false for a wrong, malformed or mismatched signature.</returns>
-    /// <exception cref="NotSupportedException">The key is a FIDO security key (<c>sk-</c>), whose signatures are not verified here.</exception>
+    /// <exception cref="NotSupportedException">The key is a FIDO security key (<c>sk-</c>), whose signatures are not verified here,
+    /// or an ML-DSA hybrid on a platform without ML-DSA (<see cref="PlatformNotSupportedException"/>).</exception>
     public bool VerifySignature(ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
     {
         if (_verifier is null)
         {
             throw new NotSupportedException($"Signatures of {KeyType} keys carry security-key data and are not verified by SshPublicKey.");
+        }
+
+        if (!_verifier.CanVerify)
+        {
+            throw Crypto.CompositeMlDsa.NotSupported(KeyType);
         }
 
         string algorithm;
@@ -350,5 +358,6 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
     }
 
     private static bool IsSupportedType(string type) => type is SshAlgorithms.SshEd25519 or SshAlgorithms.EcdsaNistp256
-        or SshAlgorithms.EcdsaNistp384 or SshAlgorithms.EcdsaNistp521 or "ssh-rsa" or SkEd25519 or SkEcdsaNistp256;
+        or SshAlgorithms.EcdsaNistp384 or SshAlgorithms.EcdsaNistp521 or "ssh-rsa" or SkEd25519 or SkEcdsaNistp256
+        or SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384;
 }

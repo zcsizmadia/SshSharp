@@ -134,6 +134,9 @@ internal sealed class FakeHostKey
         });
     }
 
+    /// <summary>A host key of any type SshSharp itself can sign with, the ML-DSA hybrids included.</summary>
+    public static FakeHostKey From(SshPrivateKey key) => new(key.KeyType, key.PublicKey.ToArray(), (alg, data) => key.Sign(alg, data));
+
     /// <summary>
     /// <paramref name="key"/> presented with a certificate for it (made with <see cref="Keys.TestKeys.Certificate"/>): the server sends the
     /// certificate and signs with the key under the base algorithm, as sshd does with a HostCertificate.

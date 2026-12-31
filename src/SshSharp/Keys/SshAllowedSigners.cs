@@ -12,8 +12,9 @@ namespace SshSharp;
 /// Each line is <c>principals [options] keytype base64 [comment]</c>. The principals are a comma-separated list of patterns
 /// (<c>*</c>, <c>?</c>, <c>!</c> to exclude; case-sensitive). The options are <c>cert-authority</c> (the key is a certificate authority, and
 /// a signature by any user certificate it issued for the principal is accepted), <c>namespaces="git,file"</c> (patterns, too), and
-/// <c>valid-after</c> / <c>valid-before</c> (<c>YYYYMMDD[HHMM[SS]]</c>, with a trailing <c>Z</c> for UTC, otherwise local time). An
-/// unknown or repeated option rejects the file, as in ssh-keygen.
+/// <c>valid-after</c> / <c>valid-before</c> (<c>YYYYMMDD[HHMM[SS]]</c>, with a trailing <c>Z</c> for UTC, otherwise local time).
+/// <c>touch-required</c>, <c>verify-required</c> and their <c>no-</c> forms are read too; they concern FIDO security keys only, whose
+/// signatures are never accepted here. An unknown or repeated option rejects the file, as in ssh-keygen.
 /// </remarks>
 public sealed class SshAllowedSigners
 {
@@ -210,6 +211,10 @@ public sealed class SshAllowedSigners
                         break;
                     case "valid-before" when value is not null:
                         validBefore = ParseTime(value);
+                        break;
+                    case "touch-required" or "no-touch-required" or "verify-required" or "no-verify-required" when value is null:
+                        // What a FIDO signature must show (OpenSSH 10.7). ssh-keygen ignores them for other keys, and SshSharp accepts no
+                        // FIDO signature at all, so there is nothing to enforce.
                         break;
                     default:
                         throw new FormatException($"unknown or malformed option '{option}'.");

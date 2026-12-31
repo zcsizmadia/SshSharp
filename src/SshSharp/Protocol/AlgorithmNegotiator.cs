@@ -43,7 +43,7 @@ internal sealed class AlgorithmPreferences
     public bool RequirePostQuantum { get; init; }
 
     /// <summary>
-    /// The host key list as configured, which decides whether <see cref="WithCertificateHostKeysFirst"/> may reorder it; null for the
+    /// The host key list as configured, which decides whether <see cref="WithKnownHostKeysFirst"/> may reorder it; null for the
     /// defaults.
     /// </summary>
     public SshAlgorithmList? HostKeySpecification { get; init; }
@@ -252,35 +252,46 @@ internal sealed class AlgorithmPreferences
     private static IReadOnlyList<string> Known(AlgorithmKind kind) => kind switch
     {
         AlgorithmKind.Kex => SshAlgorithms.AllKex,
-        AlgorithmKind.HostKey => [.. SshAlgorithms.DefaultHostKeys, .. SshAlgorithms.CertificateHostKeys],
+        AlgorithmKind.HostKey => [.. SshAlgorithms.AllHostKeys, .. SshAlgorithms.AllCertificateHostKeys],
         AlgorithmKind.Cipher => SshAlgorithms.CipherNames,
         AlgorithmKind.Mac => SshAlgorithms.MacNames,
         AlgorithmKind.PublicKey => SshAlgorithms.PublicKeySignatures,
-        AlgorithmKind.CASignature => SshAlgorithms.CASignatures,
+        AlgorithmKind.CASignature => SshAlgorithms.AllHostKeys,
         _ => [],
     };
 
     /// <summary>
-    /// These preferences with the certificate versions of the allowed host key algorithms in front, for a host whose certificate authority
-    /// is trusted. ssh orders host key algorithms by what known_hosts holds only when <c>HostKeyAlgorithms</c> is the default or a
-    /// <c>+</c> or <c>-</c> change to it, so a list that sets the order itself (a plain list, or <c>^</c>) is kept as written, with the
-    /// certificate algorithms it names, if any. ssh's defaults include the certificate algorithms, so a <c>-</c> list removes one only
-    /// when one of its patterns matches it: <c>-ssh-ed25519</c> leaves <c>ssh-ed25519-cert-v01@openssh.com</c>, as in ssh, and
-    /// <c>-*-cert-v01@openssh.com</c> removes them all. In FIPS mode only approved ones are added.
+    /// These preferences with the host key algorithms the client can check in front, as ssh's <c>order_hostkeyalgs</c> puts them: the
+    /// certificate algorithms when an authority is trusted for the host, and those of the key types known for it. The rest keep their
+    /// order behind them. When a key of the most preferred type is known, the list stays as it is.
+    /// <para>
+    /// ssh does this when <c>HostKeyAlgorithms</c> is the default or a <c>+</c>, <c>-</c> or <c>^</c> change to it, so a plain list is kept
+    /// as written, with the certificate algorithms it names, if any. ssh's defaults include the certificate algorithms; here they are
+    /// added when an authority is trusted. A <c>-</c> list removes one only when one of its patterns matches it: <c>-ssh-ed25519</c>
+    /// leaves <c>ssh-ed25519-cert-v01@openssh.com</c>, as in ssh, and <c>-*-cert-v01@openssh.com</c> removes them all. In FIPS mode only
+    /// approved ones are added.
+    /// </para>
     /// </summary>
-    public AlgorithmPreferences WithCertificateHostKeysFirst()
+    public AlgorithmPreferences WithKnownHostKeysFirst(KnownHostKeys known)
     {
-        if (HostKeySpecification is { SetsOrder: true })
+        ArgumentNullException.ThrowIfNull(known);
+        if (HostKeySpecification is { ReplacesDefaults: true })
         {
             return this;
+        }
+
+        var all = known.HasAuthority ? WithCertificates() : HostKeys;
+        bool IsKnown(string algorithm) => known.KeyTypes.Contains(KeyTypeOf(algorithm));
+        if (all.Count > 0 && !IsKnown(all[0]))
+        {
+            bool IsFirst(string algorithm) => IsKnown(algorithm) || (known.HasAuthority && SshCertificate.IsCertificateAlgorithm(algorithm));
+            all = [.. all.Where(IsFirst), .. all.Where(a => !IsFirst(a))];
         }
 
         return new()
         {
             Kex = Kex,
-            HostKeys = [.. SshAlgorithms.CertificateHostKeys.Where(c => HostKeys.Contains(c)
-                    || (HostKeySpecification?.Removes(c) != true && (!FipsMode || SshAlgorithms.FilterFips([c], AlgorithmKind.HostKey).Count > 0))),
-                .. HostKeys.Where(h => !SshCertificate.IsCertificateAlgorithm(h))],
+            HostKeys = all,
             Ciphers = Ciphers,
             Macs = Macs,
             Compression = Compression,
@@ -291,6 +302,20 @@ internal sealed class AlgorithmPreferences
             RequirePostQuantum = RequirePostQuantum,
         };
     }
+
+    /// <summary>The host key list with the certificate algorithms where ssh's defaults hold them: before the plain ones, but after the names of a <c>^</c> list.</summary>
+    private List<string> WithCertificates()
+    {
+        var prepended = HostKeySpecification is { IsPrepend: true } list ? list.Apply([], Known(AlgorithmKind.HostKey)) : [];
+        var certificates = SshAlgorithms.CertificateHostKeys.Where(c => HostKeys.Contains(c)
+            || (HostKeySpecification?.Removes(c) != true && (!FipsMode || SshAlgorithms.FilterFips([c], AlgorithmKind.HostKey).Count > 0)));
+        return [.. HostKeys.Where(prepended.Contains), .. certificates.Where(c => !prepended.Contains(c)),
+            .. HostKeys.Where(h => !prepended.Contains(h) && !SshCertificate.IsCertificateAlgorithm(h))];
+    }
+
+    /// <summary>The type of the plain key a host key algorithm uses: RSA has one type for its two signature algorithms.</summary>
+    private static string KeyTypeOf(string algorithm) =>
+        SshCertificate.BaseAlgorithm(algorithm) is var plain && plain is SshAlgorithms.RsaSha2_512 or SshAlgorithms.RsaSha2_256 ? "ssh-rsa" : plain;
 
     /// <summary>
     /// These preferences with the key exchange cut to the post-quantum hybrids (<see cref="SshAlgorithms.IsPostQuantum"/>), in their order.

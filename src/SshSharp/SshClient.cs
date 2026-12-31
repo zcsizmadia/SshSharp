@@ -697,28 +697,25 @@ public sealed partial class SshClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// The transport's settings: algorithm preferences (certificate host keys first when an authority is trusted) and host key checks,
+    /// The transport's settings: algorithm preferences (host keys the verifier can check first) and host key checks,
     /// whose outcome goes to <paramref name="firstCheck"/> and <paramref name="trust"/>.
     /// </summary>
     private static async Task<SshTransportOptions> TransportOptionsAsync(SshClientOptions options, string? host, int port, ILogger logger,
         FirstHostKeyCheck firstCheck, HostKeyTrust trust, bool requirePostQuantum, CancellationToken cancellationToken)
     {
         var preferences = PreferencesOf(options, requirePostQuantum);
-        bool prefersCertificates;
+        KnownHostKeys known;
         try
         {
-            prefersCertificates = await options.HostKeyVerifier.PrefersCertificatesAsync(host, port, options.HostKeyAlias, cancellationToken).ConfigureAwait(false);
+            known = await options.HostKeyVerifier.KnownHostKeysAsync(host, port, options.HostKeyAlias, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            prefersCertificates = false; // an unreadable known_hosts is reported by the verification itself, with the key it concerns
+            known = KnownHostKeys.None; // an unreadable known_hosts is reported by the verification itself, with the key it concerns
         }
 
-        if (prefersCertificates)
-        {
-            // A certificate authority is trusted for this host: ask for its certificate first, as ssh does.
-            preferences = preferences.WithCertificateHostKeysFirst();
-        }
+        // Ask first for what can be checked, as ssh does: the host's certificate when an authority is trusted for it, and its known keys.
+        preferences = preferences.WithKnownHostKeysFirst(known);
 
         return new SshTransportOptions
         {

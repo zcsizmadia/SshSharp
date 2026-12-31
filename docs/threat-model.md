@@ -30,7 +30,9 @@ the application passes, `SetEnv`, `RequestTTY`, `RemoteCommand`), agent keys Ssh
 and FIDO P-384 keys), special files as upload sources, a `CLOSE` the server refuses after an upload, `CHANNEL_OPEN_FAILURE` for
 a channel already open, the rate limit on log entries for refused agent requests, `Match` criteria that cannot be evaluated,
 the modes `known_hosts` and `~/.ssh` are written with, NULs in revoked-key lists, KRL authorities that are certificates, and
-certificate principals in allowed-signers checks.
+certificate principals in allowed-signers checks. The 1.5.0 review compared the client with
+OpenSSH 10.7 and added: the host key order that follows the keys already known, `StreamLocalBindUnlink`, which now removes only
+sockets, the depth limit of SCP directory transfers, and the ML-DSA hybrid keys checked and held by SshSharp itself.
 
 ## Trusted
 
@@ -65,8 +67,8 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   signed data starts with this session's identifier (and, host-bound, names this server's host key), so the signature logs in
   nowhere else. Keys held by an agent or a signer, whose signature may need the user's confirmation, a touch or a remote call, are
   still offered first and sign only for a server that accepts them.
-  Agent keys whose type SshSharp does not read itself (FIDO security keys, the ML-DSA hybrids of draft-ietf-sshm-composite-sigs
-  and their certificates) are offered as the agent lists them: the client checks neither the key nor the agent's signature, and
+  Agent keys whose signatures SshSharp cannot check itself (FIDO security keys, and without platform ML-DSA the hybrids of
+  draft-ietf-sshm-composite-sigs, with their certificates) are offered as the agent lists them: the client checks neither the key nor the agent's signature, and
   the server verifies both, as it does for any key. A server that sends `server-sig-algs` is offered them only if it
   lists their algorithm.
 - **Passwords and password changes:** passwords go only to the server whose host key was verified, inside the encrypted
@@ -82,7 +84,7 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   and `FipsMode` still applies on top. The one setting that lowers the bar is the smallest RSA host key
   (`SshClientOptions.RequiredRsaSize`, `RequiredRSASize` in `ssh_config`): an application may accept down to 1024 bits for an old
   device, as `ssh` allows, and never less. A value above 2048 also applies to the RSA authority that signed a host certificate, as
-  in OpenSSH master, in its next release ([409167b833](https://github.com/openssh/openssh-portable/commit/409167b833)); a lower
+  in OpenSSH 10.7 ([409167b833](https://github.com/openssh/openssh-portable/commit/409167b833)); a lower
   one does not lower the 2048 bits every certificate's authority needs. The algorithms a host
   certificate's authority may have signed with (`SshClientOptions.CASignatureAlgorithms`, `CASignatureAlgorithms` in
   `ssh_config`) can likewise only be narrowed: SHA-1 `ssh-rsa` and `sk-*` signatures stay refused whatever the list says.
@@ -171,14 +173,23 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   A warning with the new key's fingerprint (no host name) is logged once per connection. Each `ProxyJump` or `JumpHosts` hop is
   verified on its own, so a hop whose key changed loses its own password and agent forwarding, and the destination keeps them if
   its key is trusted. Only `KnownHostsVerifier` reports a key as changed; a custom verifier's verdict is all or nothing.
+- **What the host key order tells:** the client asks first for the key types it already trusts for the host, so the order of its
+  algorithm list, which is sent in clear, can show an observer that it knows the host, and by which types. `ssh` does the same. As in
+  `ssh`, the order does not change when a key of the most preferred type is known, so in the usual case (an Ed25519 key on record) a
+  known host looks like an unknown one. A list that replaces the defaults (`HostKeyAlgorithms`) is never reordered. The order decides
+  only which key is presented: that key is checked as always, and a type that is not allowed is not added for being known.
+- **ML-DSA hybrid host keys and authorities:** a signature counts only when its ML-DSA half and its classic half both verify, so
+  neither a broken ML-DSA nor a quantum computer against the classic half is enough to impersonate a server. That holds for a host
+  known only by a hybrid key: one also known by a classic key, or by a classic certificate authority, can still be impersonated with
+  that one. On a platform without ML-DSA such keys are never accepted, not checked by their classic half alone.
 - **Host key rotation (`UpdateHostKeys`):** off by default. A new key is recorded only after the server proves it holds it
   (`hostkeys-prove-00@openssh.com`), and any invalid proof cancels the whole update. Removing keys the server no longer announces
   needs no proof, as in `ssh`, so the update is applied only when the connection itself was trusted through the user's own file
   before it started: not a key from a global file or `KnownHostsCommand`, not a changed key let through by
   `StrictHostKeyChecking no` (which proves nothing, and must not get the real keys removed as stale), and not a key `AcceptNew`
   recorded on this connection (trusted on first use, which must not also teach or remove other keys). Like `ssh`, the update is
-  cancelled whenever a line for the host is a wildcard, names more than `host,address`, or is `@cert-authority` or `@revoked`, and
-  whenever a key the server announces, or one the update would remove, is also recorded under another name. Only plain host lines
+  cancelled whenever a line for the host is a wildcard, lists anything but this host's name and an address, or is `@cert-authority`
+  or `@revoked`, and whenever a key it would remove is also recorded under another name. Only plain host lines
   in the first user file are
   ever changed. A server announces its keys (`hostkeys-00@openssh.com`) once per connection, so the client acts on the first
   announcement only, and a second one fails the connection with a protocol error, as in OpenSSH: a server cannot start update
@@ -196,7 +207,7 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
 - **Revoked host keys (`RevokedHostKeys`):** checked before anything else, in every `StrictHostKeyChecking` mode, for the plain key
   and a certificate's authority, serial and key id. A file that cannot be read, or a KRL that is malformed or has a section or
   critical extension this library does not know, refuses every host key, as ssh does, rather than let a revoked key through. In a
-  text key list, a malformed certificate line of a type SshSharp accepts (Ed25519, ECDSA, RSA, FIDO) does the same; a certificate
+  text key list, a malformed certificate line of a type SshSharp accepts (Ed25519, ECDSA, RSA, ML-DSA hybrids, FIDO) does the same; a certificate
   line of a type it never accepts (DSA, or one it does not know) is skipped, as OpenSSH skips it, since no key it could name is ever
   accepted. A certificate line is not held to the 1.3 certificate rules (at most 256 principals, options and extensions in order):
   only the key it certifies is read, and that key is revoked whatever the certificate's principals and options. The KRL parser is
@@ -218,12 +229,12 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   (OpenSSH's limit) or with critical options or extensions out of lexical order or listed twice (draft-ietf-sshm-cert), so two
   readers can never disagree on which entry applies.
 - **`@revoked` lines in `known_hosts`:** refuse the key in every `StrictHostKeyChecking` mode, and win over any line that trusts
-  it. As in OpenSSH master, in its next release ([d62150ded3](https://github.com/openssh/openssh-portable/commit/d62150ded3)), a
+  it. As in OpenSSH 10.7 ([d62150ded3](https://github.com/openssh/openssh-portable/commit/d62150ded3)), a
   line written without a port (`@revoked server.example <key>`) revokes the key for the host on every
   port, not only on 22, whether it is the plain key, a host certificate's certified key or its authority; a line with a port
   (`[server.example]:2222`) applies to that port only. These lines are read from the user's and the global files and from
   `KnownHostsCommand`, but not under `HostKeyAlias`, which is looked up on its own name. For a port other than 22 the command is
-  also asked for the host without the port, as OpenSSH master does
+  also asked for the host without the port, as OpenSSH 10.7 does
   ([17759bec1b](https://github.com/openssh/openssh-portable/commit/17759bec1b)); that answer can only revoke, never trust.
   `UpdateHostKeys` never learns a revoked key, and `SshAgentDestination.Parse` leaves one out even when another line lists it.
 
@@ -320,7 +331,7 @@ threat can usually read the data where the application uses it anyway. With comp
     It proves which server's key exchange the program on the server took part in, not that the server is honest; an older `ssh` that
     does not bind gives no destination.
   - A binding that fails (a signature that does not verify, a host key type SshSharp cannot check, more than 16 sessions) ends the
-    use of that agent connection: from then on it lists no keys, signs nothing and takes no further binding, as OpenSSH master's
+    use of that agent connection: from then on it lists no keys, signs nothing and takes no further binding, as OpenSSH 10.7's
     agent refuses constrained keys ([6f6dbf10dc](https://github.com/openssh/openssh-portable/commit/6f6dbf10dc)). The hop it was for
     would otherwise be missing from `ForwardingHostKeys`. Other agent connections are not affected.
   - `ForwardingHostKeys`' first entry is this client's own server (from its key exchange); later hops are as the hops reported them.
@@ -374,7 +385,7 @@ A few limits keep these from getting around what the library enforces elsewhere:
 - **Adding keys** (`AddKeyAsync`, `AddKeysToAgent`): the private key goes to the agent the application named. `AddKeysToAgent`
   adds only identity-file keys the server accepted, never keys the application passed in `PrivateKeys`. A key the agent
   already holds is not added again (nor is any key when the agent does not list its keys), because that would replace its
-  constraints, as in OpenSSH master ([7a5192baa7](https://github.com/openssh/openssh-portable/commit/7a5192baa7)). With `AddKeysToAgent ask`,
+  constraints, as in OpenSSH 10.7 ([7a5192baa7](https://github.com/openssh/openssh-portable/commit/7a5192baa7)). With `AddKeysToAgent ask`,
   a key goes only after the application's `ConfirmAddKeyToAgent` says yes; without that callback, or in `BatchMode`, none goes,
   so a configuration cannot put keys into the agent unasked. The prompt it gets carries the identity file's path and the key's
   comment, which can name the user; they are given to the application, not logged. The lock passphrase (`LockAsync`) is a managed
@@ -392,9 +403,9 @@ A few limits keep these from getting around what the library enforces elsewhere:
   `socketMode`) or the configuration (`StreamLocalBindMask`) can widen it on Unix, for example to the owner's group; everyone the
   mode lets connect can then use the SSH connection. Windows keeps the current-user ACL whatever the mode: a Unix mode has no
   faithful ACL counterpart, and the library narrows rather than guesses. The permission is set between `bind` and `listen`, while
-  the socket refuses connections, so no one the mode leaves out can connect in between. It never replaces an existing file unless
-  `ssh_config` says `StreamLocalBindUnlink yes` (then whatever file is at that path is deleted, as `ssh` does), and it removes its
-  socket file when it stops. The paths come from the application or the configuration; they are not logged.
+  the socket refuses connections, so no one the mode leaves out can connect in between. It never replaces an existing file, except a
+  socket when `ssh_config` says `StreamLocalBindUnlink yes`: any other file, a link included, is left alone and the forwarding fails
+  (since 1.5, as in OpenSSH 10.7; before, whatever was there was deleted). It removes its socket file when it stops. The paths come from the application or the configuration; they are not logged.
 - The SOCKS proxy supports only CONNECT (SOCKS 4, 4a and 5). Started without credentials it has no authentication (like `ssh -D`):
   anyone who can reach its address can use the SSH connection, so it should listen on loopback. Started with a `NetworkCredential`,
   it takes only SOCKS 5 with username/password authentication (RFC 1929) and refuses SOCKS 4 and clients that do not authenticate,
@@ -511,7 +522,8 @@ connection, but not read or change it: each host's key is verified end to end, b
 - An allowed-signers file is parsed strictly, as `ssh-keygen` does: an unknown or repeated option rejects the whole file
   rather than silently dropping a restriction. A `cert-authority` line accepts only user certificates it issued, within their
   validity, for a principal the certificate names and the line allows, and without critical options: a certificate its authority
-  restricted (`force-command`, `source-address`) cannot sign files or commits.
+  restricted (`force-command`, `source-address`) cannot sign files or commits. `touch-required` and `verify-required` are read but
+  need no enforcing (since 1.5): they apply to FIDO signatures, and those are never accepted.
 - A certificate principal with a comma or a wildcard (`*`, `?`) is ignored. Split on commas, as `ssh-keygen -Y find-principals`
   output often is, it would read as several names, and a line allowing `*@example.com` would vouch for one it does not allow.
 
@@ -557,6 +569,8 @@ connection, but not read or change it: each host's key is verified end to end, b
   cannot choose which file there to replace (`.bashrc`) or add (`.ssh/authorized_keys`). When the local path does not exist yet, the
   caller has named the result and the server's name is not used. Names inside a downloaded directory are the server's choice.
 - A single-file download refuses a second file or a directory, and a directory download a second top directory.
+- A directory download is at most 64 directories deep (since 1.5, as in OpenSSH 10.7), so a server cannot go on nesting them. The
+  number and size of the files are the server's choice.
 - File modes from the server apply only with `Preserve`, and only the permission bits, never set-id or sticky. They then limit a file
   or directory from the start, as for SFTP. Without `Preserve`, downloads get this machine's defaults.
 - Remote paths, for downloads and uploads, are part of the command line run on the server (`scp -t <path>`, `scp -f <path>`), so

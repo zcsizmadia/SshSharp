@@ -53,7 +53,12 @@ public sealed class SshConfigBlock
 public sealed class SshConfig
 {
 
-    private static readonly string[] DefaultIdentityFiles = ["~/.ssh/id_rsa", "~/.ssh/id_ecdsa", "~/.ssh/id_ecdsa_sk", "~/.ssh/id_ed25519", "~/.ssh/id_ed25519_sk"];
+    // OpenSSH 10.7's names and order: post-quantum hybrids first, RSA last. Files of a type SshSharp does not read still name the agent's key.
+    private static readonly string[] DefaultIdentityFiles =
+    [
+        "~/.ssh/id_mldsa44_ed25519", "~/.ssh/id_mldsa87_p384", "~/.ssh/id_ecdsa384_sk", "~/.ssh/id_ecdsa_sk", "~/.ssh/id_ecdsa", "~/.ssh/id_ed25519_sk",
+        "~/.ssh/id_ed25519", "~/.ssh/id_rsa",
+    ];
 
     private readonly List<SshConfigDocument> _documents = [];
 

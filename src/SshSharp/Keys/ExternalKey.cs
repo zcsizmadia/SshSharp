@@ -20,6 +20,11 @@ internal sealed class ExternalKey : SshPrivateKey
     {
         _signer = signer;
         _publicKey = VerifyingKey.Parse(signer.PublicKey.Span);
+        if (!_publicKey.CanVerify)
+        {
+            throw CompositeMlDsa.NotSupported(signer.KeyType); // the signer's signatures could not be checked
+        }
+
         string[] supported = signer.KeyType == "ssh-rsa" ? [SshAlgorithms.RsaSha2_512, SshAlgorithms.RsaSha2_256] : [signer.KeyType];
         var offered = signer.SignatureAlgorithms;
         if (offered is null || offered.Count == 0 || offered.Any(a => !supported.Contains(a, StringComparer.Ordinal)))

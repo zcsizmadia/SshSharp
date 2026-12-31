@@ -74,8 +74,8 @@ public class SshConfigTests
         await Assert.That(c.User).IsEqualTo("fallback");
         await Assert.That(c.ServerAliveInterval).IsEqualTo(TimeSpan.FromSeconds(30));
         await Assert.That(c.ServerAliveCountMax).IsEqualTo(3);
-        await Assert.That(c.IdentityFiles.Count).IsEqualTo(5);
-        await Assert.That(c.IdentityFiles[0]).IsEqualTo("/home/alice/.ssh/id_rsa");
+        await Assert.That(string.Join(" ", c.IdentityFiles.Select(f => f.Replace("/home/alice/.ssh/", "", StringComparison.Ordinal)))).IsEqualTo(
+            "id_mldsa44_ed25519 id_mldsa87_p384 id_ecdsa384_sk id_ecdsa_sk id_ecdsa id_ed25519_sk id_ed25519 id_rsa"); // as OpenSSH 10.7
         await Assert.That(c.GlobalKnownHostsFiles.Count).IsEqualTo(2);
     }
 

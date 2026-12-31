@@ -61,6 +61,30 @@ changed loses its own password and agent forwarding, not the destination's.
 If the change is expected (the server was reinstalled), confirm the new fingerprint out of band and remove the old line
 (`ssh-keygen -R host`), or let `UpdateHostKeys` follow planned rotations, rather than relying on `No`.
 
+### Servers with several host keys
+
+A server usually has a host key of each type (Ed25519, ECDSA, RSA, since OpenSSH 10.7 also ML-DSA hybrids) and presents the one the client prefers. So the client asks
+first for a key it can check, as `ssh` does <span class="badge text-bg-primary">1.5</span>:
+
+```mermaid
+flowchart TD
+    L{"HostKeyAlgorithms replaces<br/>the defaults?"} -- yes --> W[Ask in the order of your list]
+    L -- no --> C{"Certificate authority trusted<br/>for the host?"}
+    C -- yes --> CF[Certificate algorithms first] --> K
+    C -- no --> K{"A key of the most preferred type<br/>is known for the host?"}
+    K -- yes --> D[Keep the order]
+    K -- no --> T["Types known for the host first,<br/>then the rest"]
+```
+
+| Verifier | Types known for the host |
+|---|---|
+| `KnownHostsVerifier` | those of its plain lines in the user and global files, and in `KnownHostsCommand`'s output |
+| `Pinned` with keys, or `HostKeyFingerprints` settings that are all key lines | those of the pinned keys |
+| `Pinned` with fingerprints, `FromDelegate`, your own verifier | none: a fingerprint does not name its key's type, so the default order applies |
+
+If you pin a fingerprint, pin the server's key of the most preferred type (Ed25519, when the server has one), or name the type with
+`HostKeyAlgorithms`, for example `SshAlgorithmList.Prepend("rsa-sha2-512")`.
+
 ## Pin fingerprints
 
 [!code-csharp[](../snippets/HostKeys.cs#pinned)]
@@ -76,7 +100,8 @@ printed), pin the keys instead of their fingerprints:
 
 The server's key must be one of them byte for byte; for a host certificate, the certified key counts. `SshPublicKey.Parse` reads
 a `.pub` line and refuses anything else with `FormatException`, so a mistyped key fails at startup rather than at the first
-connection. See [Read a public key](agent-and-keys.md#read-a-public-key-and-its-fingerprint) for the format.
+connection. See [Read a public key](agent-and-keys.md#read-a-public-key-and-its-fingerprint) for the format. The client asks the
+server for keys of the pinned types first <span class="badge text-bg-primary">1.5</span>.
 
 ### With dependency injection
 

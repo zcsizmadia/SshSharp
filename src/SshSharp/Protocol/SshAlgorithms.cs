@@ -76,10 +76,10 @@ internal static class SshAlgorithms
     /// <summary>OpenSSH's delayed zlib compression: negotiated like any algorithm, started only once user authentication has succeeded.</summary>
     public const string CompressionZlibOpenSsh = "zlib@openssh.com";
 
-    // OpenSSH's client order. Declared before DefaultKex, which reads it during static initialization.
+    // OpenSSH 10.7's client order, stronger curves first. Declared before DefaultKex, which reads it during static initialization.
     private static readonly string[] ClassicKex =
     [
-        Curve25519Sha256, Curve25519Sha256Libssh, EcdhNistp256, EcdhNistp384, EcdhNistp521, DhGroupExchangeSha256, DhGroup16Sha512, DhGroup18Sha512,
+        EcdhNistp384, EcdhNistp521, Curve25519Sha256, Curve25519Sha256Libssh, EcdhNistp256, DhGroupExchangeSha256, DhGroup16Sha512, DhGroup18Sha512,
         DhGroup14Sha256,
     ];
 
@@ -102,10 +102,19 @@ internal static class SshAlgorithms
     internal static bool HasMlKem => false;
 #endif
 
-    public static IReadOnlyList<string> DefaultHostKeys { get; } =
-    [
-        SshEd25519, EcdsaNistp256, EcdsaNistp384, EcdsaNistp521, RsaSha2_512, RsaSha2_256,
-    ];
+    /// <summary>
+    /// Ed25519 first, unlike OpenSSH 10.7, which puts P-384 and P-521 before it. The order decides which of its keys a server presents, and a
+    /// verifier that knows a host by a fingerprint cannot say which type it needs: another order would refuse servers it accepts today. For the
+    /// same reason the ML-DSA hybrids, which need the platform's ML-DSA, come last, and are used where the host is known by such a key.
+    /// </summary>
+    public static IReadOnlyList<string> DefaultHostKeys => HasMlDsa ? AllHostKeys : ClassicHostKeys;
+
+    private static readonly string[] ClassicHostKeys = [SshEd25519, EcdsaNistp256, EcdsaNistp384, EcdsaNistp521, RsaSha2_512, RsaSha2_256];
+
+    /// <summary>Every host key algorithm SshSharp implements, also the ML-DSA hybrids this platform may lack (see <see cref="HasMlDsa"/>).</summary>
+    public static IReadOnlyList<string> AllHostKeys { get; } = [.. ClassicHostKeys, MlDsa44Ed25519, MlDsa87P384];
+
+    internal static bool HasMlDsa => Crypto.CompositeMlDsa.IsSupported;
 
     /// <summary>
     /// The signature algorithms a certificate authority may sign a host certificate with: those of the host keys. The defaults of
@@ -115,23 +124,28 @@ internal static class SshAlgorithms
     public static IReadOnlyList<string> CASignatures => DefaultHostKeys;
 
     /// <summary>OpenSSH certificate host key algorithms (PROTOCOL.certkeys), offered first when a certificate authority is trusted for the host.</summary>
-    public static IReadOnlyList<string> CertificateHostKeys { get; } =
+    public static IReadOnlyList<string> CertificateHostKeys => HasMlDsa ? AllCertificateHostKeys : ClassicCertificateHostKeys;
+
+    private static readonly string[] ClassicCertificateHostKeys =
     [
         "ssh-ed25519-cert-v01@openssh.com", "ecdsa-sha2-nistp256-cert-v01@openssh.com", "ecdsa-sha2-nistp384-cert-v01@openssh.com",
         "ecdsa-sha2-nistp521-cert-v01@openssh.com", "rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com",
     ];
 
+    public static IReadOnlyList<string> AllCertificateHostKeys { get; } = [.. ClassicCertificateHostKeys, MlDsa44Ed25519Cert, MlDsa87P384Cert];
+
     /// <summary>
-    /// The signature algorithms public-key authentication can use, in OpenSSH's order for <c>PubkeyAcceptedAlgorithms</c>: certificates
-    /// first, then plain keys, FIDO security keys (signed by an agent) after the others of their kind, and RSA with SHA-2 only.
+    /// The signature algorithms public-key authentication can use, in OpenSSH 10.7's order for <c>PubkeyAcceptedAlgorithms</c>:
+    /// certificates first, then plain keys; in both, the ML-DSA hybrids, ECDSA and Ed25519, FIDO security keys (signed by an agent), and RSA
+    /// with SHA-2 only.
     /// </summary>
     public static IReadOnlyList<string> PublicKeySignatures { get; } =
     [
-        "ssh-ed25519-cert-v01@openssh.com", "ecdsa-sha2-nistp256-cert-v01@openssh.com", "ecdsa-sha2-nistp384-cert-v01@openssh.com",
-        "ecdsa-sha2-nistp521-cert-v01@openssh.com", "sk-ssh-ed25519-cert-v01@openssh.com", "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com",
-        SkEcdsaNistp384Cert, "rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com", MlDsa44Ed25519Cert, MlDsa87P384Cert,
-        SshEd25519, EcdsaNistp256, EcdsaNistp384, EcdsaNistp521, "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com", SkEcdsaNistp384,
-        RsaSha2_512, RsaSha2_256, MlDsa44Ed25519, MlDsa87P384,
+        MlDsa44Ed25519Cert, MlDsa87P384Cert, "ecdsa-sha2-nistp384-cert-v01@openssh.com", "ecdsa-sha2-nistp521-cert-v01@openssh.com",
+        "ssh-ed25519-cert-v01@openssh.com", "ecdsa-sha2-nistp256-cert-v01@openssh.com", SkEcdsaNistp384Cert, "sk-ssh-ed25519-cert-v01@openssh.com",
+        "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com", "rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com",
+        MlDsa44Ed25519, MlDsa87P384, EcdsaNistp384, EcdsaNistp521, SshEd25519, EcdsaNistp256, SkEcdsaNistp384, "sk-ssh-ed25519@openssh.com",
+        "sk-ecdsa-sha2-nistp256@openssh.com", RsaSha2_512, RsaSha2_256,
     ];
 
     private static readonly bool HardwareAes = System.Runtime.Intrinsics.X86.Aes.IsSupported || System.Runtime.Intrinsics.Arm.Aes.IsSupported;
@@ -205,7 +219,8 @@ internal static class SshAlgorithms
 
     private static readonly HashSet<string> FipsHostKeys = new(StringComparer.Ordinal)
     {
-        EcdsaNistp256, EcdsaNistp384, EcdsaNistp521, RsaSha2_512, RsaSha2_256,
+        // ML-DSA (FIPS 204) with P-384: both halves are approved, unlike the Ed25519 hybrid, whose Ed25519 is SshSharp's own.
+        EcdsaNistp256, EcdsaNistp384, EcdsaNistp521, RsaSha2_512, RsaSha2_256, MlDsa87P384,
     };
 
     /// <summary>The ciphers SshSharp implements.</summary>

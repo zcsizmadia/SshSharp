@@ -25,6 +25,13 @@ public class HostKeyScanInteropTests
         var again = await SshClient.ScanHostKeysAsync(endpoint.Host, endpoint.Port, new SshHostKeyScanOptions { HostKeyAlgorithms = [first.Algorithm] }, Timeout());
         await Assert.That(again.Single().Fingerprint).IsEqualTo(first.Fingerprint);
 
+        // A server scan finds one of these keys, and the algorithms that a connection then uses.
+        var server = await SshClient.ScanServerAsync(endpoint.Host, endpoint.Port, cancellationToken: Timeout());
+        await Assert.That(server.ServerIdentification).StartsWith("SSH-2.0-");
+        await Assert.That(server.Offered.KeyExchange).Contains(server.Negotiated!.KeyExchange);
+        await Assert.That(server.Offered.HasStrictKeyExchange).IsEqualTo(RealServer.SupportsStrictKex);
+        await Assert.That(server.HostKey!.Fingerprint).IsEqualTo(first.Fingerprint);
+
         // The key an authenticated connection verifies is among them.
         if (await RealServer.OptionsAsync() is { } options)
         {

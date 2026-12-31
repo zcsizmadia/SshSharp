@@ -77,7 +77,8 @@ internal sealed class LocalListener : IAsyncDisposable
     /// Creates the Unix socket <paramref name="path"/> and starts listening on it. The socket file gets <paramref name="mode"/> before
     /// anything can connect (0600 unless the caller or <c>StreamLocalBindMask</c> says otherwise; on Windows always an ACL with only the
     /// current user): a socket that is bound but not yet listening refuses connections, so nobody else gets in between. An existing file
-    /// at the path fails the bind, unless <paramref name="unlinkExisting"/> (ssh_config's <c>StreamLocalBindUnlink</c>) removes it first.
+    /// at the path fails the bind, unless it is a socket and <paramref name="unlinkExisting"/> (ssh_config's <c>StreamLocalBindUnlink</c>)
+    /// removes it first.
     /// </summary>
     /// <exception cref="SocketException">The socket could not be created (the file exists, or the directory does not).</exception>
     /// <exception cref="ArgumentException">The path is longer than the platform allows.</exception>
@@ -85,9 +86,9 @@ internal sealed class LocalListener : IAsyncDisposable
         KeyValuePair<string, object?> type, CancellationToken connectionClosed)
     {
         var endPoint = new UnixDomainSocketEndPoint(path);
-        if (unlinkExisting)
+        if (unlinkExisting && Sftp.LocalFileType.IsSocket(path))
         {
-            File.Delete(path); // as ssh does: whatever is there, typically a stale socket of an earlier run
+            File.Delete(path); // a stale socket of an earlier run; as OpenSSH 10.7, never another kind of file, which fails the bind below
         }
 
         var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);

@@ -312,7 +312,7 @@ public sealed class SshHostConfig
     public bool GatewayPorts { get; init; }
 
     /// <summary>
-    /// <c>StreamLocalBindUnlink</c>: whether an existing file where a <c>LocalForward</c> creates its Unix socket is removed first
+    /// <c>StreamLocalBindUnlink</c>: whether an existing socket where a <c>LocalForward</c> creates its Unix socket is removed first
     /// (typically a stale socket of an earlier run). Off by default, as in ssh: the forwarding then fails.
     /// </summary>
     public bool StreamLocalBindUnlink { get; init; }

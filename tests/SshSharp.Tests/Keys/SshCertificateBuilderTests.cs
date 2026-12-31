@@ -12,14 +12,14 @@ public sealed class SshCertificateBuilderTests
     private static readonly DateTimeOffset End = Start.AddHours(1);
 
     // One key of each type for the whole class: RSA keys are slow to generate.
-    private static readonly Dictionary<SshKeyType, SshPrivateKey> Keys = Enum.GetValues<SshKeyType>()
+    private static readonly Dictionary<SshKeyType, SshPrivateKey> Keys = MlDsaSupport.KeyTypes()
         .ToDictionary(type => type, type => SshPrivateKey.Generate(type, "key-" + type.ToString().ToLowerInvariant(), rsaBits: 2048));
 
     private static CancellationToken Timeout() => new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token;
 
     public static IEnumerable<(SshKeyType Authority, SshKeyType Subject)> Pairs() =>
-        from authority in Enum.GetValues<SshKeyType>()
-        from subject in Enum.GetValues<SshKeyType>()
+        from authority in MlDsaSupport.KeyTypes()
+        from subject in MlDsaSupport.KeyTypes()
         select (authority, subject);
 
     private static SshCertificateBuilder User(SshKeyType subject = SshKeyType.Ed25519) =>
@@ -37,10 +37,10 @@ public sealed class SshCertificateBuilderTests
     private static byte[] Signature(SshCertificate certificate)
     {
         // Walk the fields (PROTOCOL.certkeys) to the signature, the last string: the type and the nonce, the key's fields (one for
-        // Ed25519, two for ECDSA and RSA, whose mpints are strings too), serial and type, key id and principals, the validity, then
+        // Ed25519 and the ML-DSA hybrids, two for ECDSA and RSA, whose mpints are strings too), serial and type, key id and principals, the validity, then
         // the options, extensions, reserved field and authority key.
         var reader = new SshReader(certificate.Blob.Span);
-        var strings = 2 + (certificate.KeyType == "ssh-ed25519" ? 1 : 2);
+        var strings = 2 + (certificate.KeyType is "ssh-ed25519" or "ssh-mldsa44-ed25519" or "ssh-mldsa87-p384" ? 1 : 2);
         for (var i = 0; i < strings; i++)
         {
             reader.ReadString();
@@ -73,7 +73,7 @@ public sealed class SshCertificateBuilderTests
 
         var certificate = await builder.SignAsync(authority, Timeout());
 
-        await Assert.That(certificate.Algorithm).IsEqualTo(subject.KeyType + "-cert-v01@openssh.com");
+        await Assert.That(certificate.Algorithm).IsEqualTo(subject.KeyType + (subject.KeyType.StartsWith("ssh-mldsa", StringComparison.Ordinal) ? "-cert" : "-cert-v01@openssh.com"));
         await Assert.That(certificate.GetPublicKey()).IsEqualTo(subject);
         await Assert.That(certificate.GetAuthorityKey()).IsEqualTo(authority.GetPublicKey());
         await Assert.That(certificate.Type).IsEqualTo(SshCertificateType.User);
@@ -471,6 +471,7 @@ public sealed class SshCertificateBuilderTests
     ];
 
     [Test]
+    [Category("LocalTools")] // ssh-keygen only
     [MethodDataSource(nameof(KeygenCases))]
     public async Task SshKeygen_ListsTheCertificate(SshKeyType authorityType, SshKeyType subjectType, SshCertificateType type)
     {
