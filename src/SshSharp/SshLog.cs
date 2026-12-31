@@ -184,4 +184,8 @@ internal static partial class SshLog
     // At the highest level among the entries it counts (Warning, or Information for refused agent requests only).
     [LoggerMessage(EventId = 63, Message = "{Lowered} more entries the server triggered (refused or failed forwarded connections, unimplemented messages, refused agent requests) were written at Debug level: at most {Burst} a minute are written at their own level")]
     public static partial void PeerTriggeredEntriesLowered(ILogger logger, LogLevel level, int lowered, int burst);
+
+    // The error code only. Debug when the client reset the connection; otherwise Warning, or Debug past PeerLogLimiter's burst.
+    [LoggerMessage(EventId = 64, Message = "A connection to a forwarded local port or socket could not be accepted ({Error}); still listening")]
+    public static partial void ForwardingAcceptFailed(ILogger logger, LogLevel level, System.Net.Sockets.SocketError error);
 }

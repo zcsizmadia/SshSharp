@@ -77,6 +77,101 @@ public class ForwardingTests
         return Encoding.ASCII.GetString(received.ToArray());
     }
 
+    /// <summary>
+    /// Connections reset before they are accepted: on Windows the accept itself then fails. The listener must go on, whether it forwards to
+    /// one destination or is a SOCKS proxy.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AConnectionResetBeforeItIsAccepted_DoesNotStopTheForwarding(bool socks)
+    {
+        await using var server = new FakeSessionServer { DirectTcpIp = (_, _) => GreetingService("still here") };
+        await using var client = await ConnectAsync(server);
+        var loopback = new IPEndPoint(IPAddress.Loopback, 0);
+        await using IAsyncDisposable forwarder = socks
+            ? await client.ForwardDynamicPortAsync(loopback, Timeout())
+            : await client.ForwardLocalPortAsync(loopback, "db.internal", 5432, Timeout());
+        var endPoint = forwarder is SshDynamicPortForwarder proxy ? proxy.LocalEndPoint : ((SshLocalPortForwarder)forwarder).LocalEndPoint;
+
+        for (var i = 0; i < 50; i++)
+        {
+            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            await socket.ConnectAsync(endPoint, Timeout());
+            socket.LingerState = new LingerOption(true, 0); // closing sends a reset
+        }
+
+        using var next = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        await next.ConnectAsync(endPoint, Timeout());
+        if (socks)
+        {
+            // SOCKS 4: CONNECT to 192.0.2.1:80 with an empty user name; the reply is 8 bytes.
+            await next.SendAsync(new byte[] { 4, 1, 0, 80, 192, 0, 2, 1, 0 }, SocketFlags.None, Timeout());
+        }
+
+        await Assert.That(await ReceiveAllAsync(next)).EndsWith("still here");
+    }
+
+    /// <summary>
+    /// Every platform: an accept that fails, because the client gave up or this machine ran out of something, is reported and tried again,
+    /// and the listener still stops when it is disposed.
+    /// </summary>
+    [Test]
+    public async Task AFailedAccept_IsReported_AndTheListenerGoesOn()
+    {
+        SocketError[] errors = [SocketError.ConnectionReset, SocketError.ConnectionAborted, SocketError.TooManyOpenSockets];
+        var reported = new System.Collections.Concurrent.ConcurrentQueue<SocketError>();
+        var served = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var listener = global::SshSharp.Protocol.LocalListener.Start(
+            new IPEndPoint(IPAddress.Loopback, 0),
+            (_, _) =>
+            {
+                served.TrySetResult();
+                return Task.FromResult<global::SshSharp.Protocol.SshChannel?>(null);
+            },
+            new KeyValuePair<string, object?>("ssh.forwarding.type", "local"),
+            reported.Enqueue,
+            CancellationToken.None,
+            (socket, ct) => calls < errors.Length ? throw new SocketException((int)errors[calls++]) : socket.AcceptAsync(ct));
+
+        using var client = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        await client.ConnectAsync(listener.LocalEndPoint, Timeout());
+        await served.Task.WaitAsync(Timeout());
+        await Assert.That(listener.IsListening).IsTrue();
+        await Assert.That(reported.ToArray()).IsEquivalentTo(errors, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+
+        await listener.DisposeAsync();
+        await Assert.That(listener.IsListening).IsFalse();
+    }
+
+    /// <summary>A listener whose accepts keep failing waits between them, and disposing it ends the wait.</summary>
+    [Test]
+    public async Task AnAcceptThatKeepsFailing_DoesNotSpin_AndStopsWhenDisposed()
+    {
+        var failures = 0;
+        var third = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var listener = global::SshSharp.Protocol.LocalListener.Start(
+            new IPEndPoint(IPAddress.Loopback, 0),
+            (_, _) => Task.FromResult<global::SshSharp.Protocol.SshChannel?>(null),
+            new KeyValuePair<string, object?>("ssh.forwarding.type", "local"),
+            _ =>
+            {
+                if (Interlocked.Increment(ref failures) == 3)
+                {
+                    third.TrySetResult();
+                }
+            },
+            CancellationToken.None,
+            (_, _) => throw new SocketException((int)SocketError.TooManyOpenSockets));
+
+        await third.Task.WaitAsync(Timeout());
+        await Assert.That(started.Elapsed).IsGreaterThan(TimeSpan.FromMilliseconds(150)); // two waits of 100 ms, less timer slack
+        await listener.DisposeAsync().AsTask().WaitAsync(Timeout());
+        await Assert.That(listener.IsListening).IsFalse();
+    }
+
     [Test]
     public async Task ATcpTunnel_ReachesWhatTheServerConnectsTo()
     {

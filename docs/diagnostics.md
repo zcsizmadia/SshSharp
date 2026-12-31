@@ -66,6 +66,9 @@ attempts. Logs never contain passwords, private keys, command text or user names
 without its socket or pipe path, which can hold the user's name (Pageant's pipe does): a system error shows as its type or socket
 error code (`Could not reach the SSH agent (socket error ConnectionRefused).`).
 
+A connection to a local forwarding or SOCKS proxy that cannot be accepted is logged with its socket error code (event id 64), and the
+forwarding goes on: at Debug when the client reset it, otherwise at Warning (for example `TooManyOpenSockets`), within the limit below.
+
 Some entries are triggered by the server's side and can repeat as fast as it sends: a message the client does not implement
 (event id 14), a remote-forwarded connection that cannot be made (28) or that a remote dynamic forwarding refuses (32), and a
 forwarded agent request `ForwardAgentFilter` refuses (45) or throws for (46). Each connection writes at most 8 of them a minute at their own level;

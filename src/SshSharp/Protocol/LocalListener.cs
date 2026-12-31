@@ -12,16 +12,21 @@ internal sealed class LocalListener : IAsyncDisposable
     private readonly Socket _listener;
     private readonly Func<Socket, CancellationToken, Task<SshChannel?>> _connect;
     private readonly KeyValuePair<string, object?> _type;
+    private readonly Action<SocketError> _acceptFailed;
+    private readonly Func<Socket, CancellationToken, ValueTask<Socket>> _accept;
     private readonly CancellationTokenSource _stop;
     private readonly Task _acceptLoop;
     private readonly HashSet<Task> _connections = [];
+    private static readonly TimeSpan AcceptRetryDelay = TimeSpan.FromMilliseconds(100);
     private int _disposed;
     private int _active;
     private volatile bool _listening = true;
 
-    private LocalListener(Socket listener, Func<Socket, CancellationToken, Task<SshChannel?>> connect, KeyValuePair<string, object?> type, CancellationToken connectionClosed,
-        string? socketPath = null)
+    private LocalListener(Socket listener, Func<Socket, CancellationToken, Task<SshChannel?>> connect, KeyValuePair<string, object?> type, Action<SocketError> acceptFailed,
+        CancellationToken connectionClosed, string? socketPath = null, Func<Socket, CancellationToken, ValueTask<Socket>>? accept = null)
     {
+        _acceptFailed = acceptFailed;
+        _accept = accept ?? (static (socket, ct) => socket.AcceptAsync(ct));
         _listener = listener;
         _connect = connect;
         _type = type;
@@ -52,11 +57,12 @@ internal sealed class LocalListener : IAsyncDisposable
 
     /// <summary>
     /// Binds and starts listening; <paramref name="connect"/> returns the channel for a connection, or null to drop it. Connections are
-    /// counted in the forwarding instruments under <paramref name="type"/>.
+    /// counted in the forwarding instruments under <paramref name="type"/>. <paramref name="acceptFailed"/> is told of each connection
+    /// that could not be accepted; the listener goes on. <paramref name="accept"/> replaces the accept in tests.
     /// </summary>
     /// <exception cref="SocketException">The endpoint could not be bound.</exception>
     public static LocalListener Start(IPEndPoint localEndPoint, Func<Socket, CancellationToken, Task<SshChannel?>> connect, KeyValuePair<string, object?> type,
-        CancellationToken connectionClosed)
+        Action<SocketError> acceptFailed, CancellationToken connectionClosed, Func<Socket, CancellationToken, ValueTask<Socket>>? accept = null)
     {
         var listener = new Socket(localEndPoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
         try
@@ -70,7 +76,7 @@ internal sealed class LocalListener : IAsyncDisposable
             throw;
         }
 
-        return new LocalListener(listener, connect, type, connectionClosed);
+        return new LocalListener(listener, connect, type, acceptFailed, connectionClosed, accept: accept);
     }
 
     /// <summary>
@@ -83,7 +89,7 @@ internal sealed class LocalListener : IAsyncDisposable
     /// <exception cref="SocketException">The socket could not be created (the file exists, or the directory does not).</exception>
     /// <exception cref="ArgumentException">The path is longer than the platform allows.</exception>
     public static LocalListener StartUnix(string path, bool unlinkExisting, UnixFileMode mode, Func<Socket, CancellationToken, Task<SshChannel?>> connect,
-        KeyValuePair<string, object?> type, CancellationToken connectionClosed)
+        KeyValuePair<string, object?> type, Action<SocketError> acceptFailed, CancellationToken connectionClosed)
     {
         var endPoint = new UnixDomainSocketEndPoint(path);
         if (unlinkExisting && Sftp.LocalFileType.IsSocket(path))
@@ -111,7 +117,7 @@ internal sealed class LocalListener : IAsyncDisposable
             throw;
         }
 
-        return new LocalListener(listener, connect, type, connectionClosed, path);
+        return new LocalListener(listener, connect, type, acceptFailed, connectionClosed, path);
     }
 
     private static void SetMode(string path, UnixFileMode mode)
@@ -154,16 +160,28 @@ internal sealed class LocalListener : IAsyncDisposable
                 Socket socket;
                 try
                 {
-                    socket = await _listener.AcceptAsync(_stop.Token).ConfigureAwait(false);
+                    socket = await _accept(_listener, _stop.Token).ConfigureAwait(false);
                 }
-                catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
+                catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
                 {
                     return;
                 }
-
-                if (SocketPath is null)
+                catch (SocketException ex)
                 {
-                    socket.NoDelay = true; // TCP only: a Unix socket has no such option
+                    if (_stop.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    // One connection that could not be accepted must not end the forwarding: whoever can connect could then stop it. On
+                    // Windows, accepting a connection its client has already reset fails with ConnectionReset.
+                    _acceptFailed(ex.SocketErrorCode);
+                    if (!IsClientsDoing(ex.SocketErrorCode) && !await PauseAsync().ConfigureAwait(false))
+                    {
+                        return;
+                    }
+
+                    continue;
                 }
 
                 Task connection;
@@ -197,6 +215,26 @@ internal sealed class LocalListener : IAsyncDisposable
         }
     }
 
+    /// <summary>Whether an accept failed because the client gave up on its connection, which says nothing about the listener.</summary>
+    internal static bool IsClientsDoing(SocketError error) => error is SocketError.ConnectionReset or SocketError.ConnectionAborted;
+
+    /// <summary>
+    /// Waits before the next accept after an error of this machine's (no file descriptors left, for example), which would otherwise fail
+    /// again at once and keep a processor busy. False when the listener stopped meanwhile.
+    /// </summary>
+    private async Task<bool> PauseAsync()
+    {
+        try
+        {
+            await Task.Delay(AcceptRetryDelay, _stop.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Counts the connection until it has finished, so ActiveConnections is exact once it is awaited.</summary>
     private async Task ServeAsync(Socket socket)
     {
@@ -219,6 +257,11 @@ internal sealed class LocalListener : IAsyncDisposable
             SshChannel? channel;
             try
             {
+                if (SocketPath is null)
+                {
+                    socket.NoDelay = true; // TCP only: a Unix socket has no such option. Can fail when the client has already reset it.
+                }
+
                 channel = await _connect(socket, _stop.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is SshException or OperationCanceledException or ObjectDisposedException or SocketException or IOException)
