@@ -68,6 +68,7 @@ authentication, and what is left out. For what each `ssh_config` option does, di
 | Unix socket forwarding (`streamlocal`) | Same | |
 | `StreamLocalBindUnlink` removes only a socket | Same (1.5) | As OpenSSH 10.7; before, any file |
 | `touch-required` and `verify-required` in allowed-signers files | Read (1.5) | As OpenSSH 10.7. They apply to FIDO signatures, which SshSharp does not verify and so refuses ([Signing](../signing.md#the-allowed-signers-file)) |
+| `scp -r` stops at 64 nested directories | Same (1.5) | As OpenSSH 10.7 ([SCP](../scp.md#directories)) |
 | Agent forwarding (`auth-agent@openssh.com` and `agent-connect`) | Same | |
 | `no-more-sessions@openssh.com` | Same | `SshClient.PreventNewSessionsAsync` |
 | `ChannelTimeout`, `ObscureKeystrokeTiming` | Same | |

@@ -499,6 +499,53 @@ public sealed class ScpTests : IDisposable
     }
 
     [Test]
+    [Arguments(64)]
+    [Arguments(65)]
+    public async Task ADownloadedTree_IsAtMost64DirectoriesDeep(int levels)
+    {
+        // As OpenSSH 10.7 (#553): a server that keeps opening directories is stopped.
+        var messages = Enumerable.Repeat(Text("D0755 0 d\n"), levels).Concat(Enumerable.Repeat(Text("E\n"), levels));
+        await using var server = new FakeSessionServer { OnExec = Source([.. messages]) };
+        await using var client = await ConnectAsync(server);
+        var target = Path.Combine(_dir, "deep");
+        var download = () => client.DownloadDirectoryAsync("/srv/d", target, cancellationToken: Timeout());
+        if (levels == 64)
+        {
+            await download();
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<SshException>(download);
+            await Assert.That(error!.Reason).IsEqualTo(SshFailureReason.TransferFailed);
+            await Assert.That(error.Message).Contains("deeper than 64 levels");
+        }
+
+        await Assert.That(Directory.GetDirectories(target, "*", SearchOption.AllDirectories).Length).IsEqualTo(63); // below the top one
+    }
+
+    [Test]
+    [Arguments(64)]
+    [Arguments(65)]
+    public async Task AnUploadedTree_IsAtMost64DirectoriesDeep(int levels)
+    {
+        var received = new List<string>();
+        await using var server = new FakeSessionServer { OnExec = Sink(received, []) };
+        await using var client = await ConnectAsync(server);
+        var root = Path.Combine(_dir, "d");
+        Directory.CreateDirectory(Path.Combine([root, .. Enumerable.Repeat("d", levels - 1)]));
+        var upload = () => client.UploadDirectoryAsync(root, "/srv/d", cancellationToken: Timeout());
+        if (levels == 64)
+        {
+            await upload();
+            await Assert.That(received.Count(l => l[0] == 'D')).IsEqualTo(64);
+        }
+        else
+        {
+            await Assert.That(upload).Throws<IOException>().WithMessageContaining("deeper than 64 levels");
+        }
+    }
+
+    [Test]
     public async Task AFloodOfErrors_IsReportedInPart()
     {
         // The source may report any number of files it could not send; only the first ones are kept.

@@ -85,6 +85,8 @@ where the server offers it.
 - **Hostile servers.** Every name the server sends must be one path component, and a download accepts exactly one top file or
   directory, so a server cannot write outside the target or add files (CVE-2019-6111). Downloading into an existing directory,
   that name must be the one you asked for; another fails the transfer with nothing written. Set-id and sticky bits are never applied.
+- **Depth** is limited to 64 directories, the top one included <span class="badge text-bg-primary">1.5</span>: a deeper download throws `SshException` (`TransferFailed`), a
+  deeper upload `IOException`, and what was transferred until then stays.
 - **No resume, no listing.** SCP has neither; use SFTP for those.
 - **`ScpCommand`.** `SshScpOptions.ScpCommand` names the program to run on the server, when `scp` is not on its `PATH`.
 - **Tracing.** Each transfer is a span (`SshSharp.Scp.Upload`, `Download`, `UploadDirectory`, `DownloadDirectory`) with the bytes

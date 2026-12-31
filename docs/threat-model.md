@@ -30,7 +30,7 @@ the application passes, `SetEnv`, `RequestTTY`, `RemoteCommand`), agent keys Ssh
 and FIDO P-384 keys), special files as upload sources, a `CLOSE` the server refuses after an upload, `CHANNEL_OPEN_FAILURE` for
 a channel already open, the rate limit on log entries for refused agent requests, `Match` criteria that cannot be evaluated,
 the modes `known_hosts` and `~/.ssh` are written with, NULs in revoked-key lists, KRL authorities that are certificates, and
-certificate principals in allowed-signers checks. The 1.5.0 review added: the host key order that follows the keys already known, and `StreamLocalBindUnlink`, which now removes only sockets.
+certificate principals in allowed-signers checks. The 1.5.0 review added: the host key order that follows the keys already known, and `StreamLocalBindUnlink`, which now removes only sockets, and the depth limit of SCP directory transfers.
 
 ## Trusted
 
@@ -563,6 +563,8 @@ connection, but not read or change it: each host's key is verified end to end, b
   cannot choose which file there to replace (`.bashrc`) or add (`.ssh/authorized_keys`). When the local path does not exist yet, the
   caller has named the result and the server's name is not used. Names inside a downloaded directory are the server's choice.
 - A single-file download refuses a second file or a directory, and a directory download a second top directory.
+- A directory download is at most 64 directories deep (since 1.5, as in OpenSSH 10.7), so a server cannot go on nesting them. The
+  number and size of the files are the server's choice.
 - File modes from the server apply only with `Preserve`, and only the permission bits, never set-id or sticky. They then limit a file
   or directory from the start, as for SFTP. Without `Preserve`, downloads get this machine's defaults.
 - Remote paths, for downloads and uploads, are part of the command line run on the server (`scp -t <path>`, `scp -f <path>`), so

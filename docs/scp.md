@@ -37,6 +37,9 @@ await client.DownloadDirectoryAsync("/var/log/app", "logs");
 Only regular files are sent, as `scp` sends them. `UploadFileAsync` throws an `IOException` for a FIFO, socket or device file (or a
 link to one), and `UploadDirectoryAsync` skips them: opening a FIFO would wait for a writer, which no cancellation can stop.
 
+A tree may be 64 directories deep, the top one included, in both directions <span class="badge text-bg-primary">1.5</span>, as in OpenSSH 10.7's `scp`. A deeper one stops
+the transfer where the limit is reached: a download with an `SshException` (`TransferFailed`), an upload with an `IOException`.
+
 ## Options and progress
 
 ```csharp
