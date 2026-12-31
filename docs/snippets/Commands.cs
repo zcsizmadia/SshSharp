@@ -174,6 +174,25 @@ internal static class Commands
         // </stream-lines>
     }
 
+    public static async Task<string> StreamAndKeepAsync(SshClient client, CancellationToken cancellationToken)
+    {
+        // <stream-keep>
+        // 2>&1 on the server puts stderr into the same stream, in order, so there is one stream to read.
+        await using var session = await client.StartCommandAsync("./deploy.sh 2>&1", cancellationToken: cancellationToken);
+        using var reader = new StreamReader(session.StandardOutput);
+        var output = new System.Text.StringBuilder();
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        {
+            Console.WriteLine(line);
+            output.AppendLine(line);
+        }
+
+        await session.WaitForExitAsync(cancellationToken);
+        Console.WriteLine($"exited with {session.ExitStatus}, {output.Length} characters");
+        // </stream-keep>
+        return output.ToString();
+    }
+
     public static async Task StreamBothAsync(SshClient client, CancellationToken cancellationToken)
     {
         // <stream-both>

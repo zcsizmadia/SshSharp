@@ -297,6 +297,15 @@ of one connection write at once: a segmented upload (`Segments` above 1), or sev
 writes larger than a piece sent over several sessions at the same time are mixed up. Use `Segments = 1` against ProFTPD, and one
 session per connection for parallel transfers (more files at once in one session, with `MaxConcurrentFiles`, are fine).
 
+### A long upload to ProFTPD fails after about 1 GiB or an hour
+
+The connection ends with a protocol error about a message received during a key exchange. SshSharp renews the keys after 1 GiB or an
+hour (`RekeyAfterBytes`, `RekeyAfterTime`), and ProFTPD's `mod_sftp`, up to 1.3.9f, can send `SSH_MSG_CHANNEL_WINDOW_ADJUST` in the middle of
+that exchange, which RFC 4253 section 7.1 forbids. OpenSSH 10.4 and later refuse it too. ProFTPD fixed it in 1.3.9g and 1.3.10rc7
+([proftpd#2509](https://github.com/proftpd/proftpd/issues/2509)); Ubuntu 24.04 still ships 1.3.8. Update the server. If you
+cannot, use a connection for each file or batch, small enough to end before its keys are renewed, and `SftpTransferOptions.Resume` to
+continue a transfer that failed.
+
 ### An SFTP call never returns
 
 The server stopped answering while the connection stayed up (a stuck disk or NFS mount on the server, a firewall that drops packets

@@ -15,6 +15,13 @@ For a short command whose output fits in memory, [`RunCommandAsync`](run-a-comma
 
 [!code-csharp[](../snippets/Commands.cs#stream-lines)]
 
+## Show output and keep it
+
+To show a long-running command's output as it arrives and also have all of it at the end, append each line as you print it. Keep only
+output whose size you know: this holds it all in memory. For more, write it to a file instead (below).
+
+[!code-csharp[](../snippets/Commands.cs#stream-keep)]
+
 ## Read stdout and stderr together
 
 Read both streams at the same time. SSH flow control gives each channel a window (2 MiB here); output that nobody reads fills it,

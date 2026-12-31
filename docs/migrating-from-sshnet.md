@@ -45,18 +45,22 @@ Features that SSH.NET users have asked for in its issue tracker, and that SshSha
 | Generate keys (`ssh-keygen -t`) | `SshPrivateKey.Generate(type)` and `SaveAsync(path, passphrase)` |
 | Sign and verify files or git commits (`ssh-keygen -Y`) | `SshSignature` and `SshAllowedSigners` (see [Signing](signing.md)) |
 | Issue and check OpenSSH certificates (`ssh-keygen -s`, `-L`) | `SshCertificateBuilder` signs user and host certificates with any key, an agent's or a KMS's too; `SshCertificate.IsValidFor` checks one (see [Certificates](how-to/certificates.md#act-as-a-certificate-authority)) |
+| Force IPv4 or IPv6, or try the next address early | `SshClientOptions.AddressFamily`; `StaggeredConnectDelay` starts the next address while a slow one is still being tried |
+| Set socket options (buffer sizes, keep-alive) | `SshClientOptions.ConfigureSocket`, called with the `Socket` before it connects |
 | Connect from a chosen local address or interface | `SshClientOptions.LocalEndPoint`, `BindAddress` and `BindInterface` in `ssh_config` |
 | Agent keys limited to some hosts (`ssh-add -h`) | adding them: `SshAgentKeyConstraints.Destinations` (`restrict-destination-v00@openssh.com`); using them: session binding and `publickey-hostbound`, automatically |
 | Send a BREAK to a serial console | `session.SendBreakAsync()` (RFC 4335, as OpenSSH's `~B`) |
 | Revoked host keys | `KnownHostsVerifier.RevokedHostKeys` (`RevokedHostKeys` in `ssh_config`): OpenSSH KRLs from `ssh-keygen -k`, or key lists |
 | Measure the round trip | `client.PingAsync()` (`ping@openssh.com`, or a `keepalive@openssh.com` request on older servers) |
 | Close idle channels | `SshClientOptions.ChannelTimeouts` (`ChannelTimeout` in `ssh_config`, as OpenSSH 9.2+) |
+| Continue an interrupted SFTP transfer | `SftpTransferOptions.Resume` (see [Transfer files with SFTP](how-to/transfer-files-sftp.md)) |
 | Faster SFTP downloads and uploads over high-latency links | `SftpTransferOptions.Segments`: one file in parallel ranges, each over its own SFTP session (see [SFTP](sftp.md)) |
 | Kerberos / Active Directory sign-in (GSSAPI) | `SshClientOptions.Gssapi`, or `GSSAPIAuthentication yes` in `ssh_config` (.NET 10 and later; see [Authentication](authentication.md)) |
 | Remote files as an `IFileSystem` or `IFileProvider` | the `SshSharp.IO.Abstractions` and `SshSharp.FileProviders` packages |
-| Detect a stalled connection, also while a write is blocked | keep-alive (`KeepAliveInterval`, `KeepAliveCountMax`): the probes don't wait for pending writes, so a server that stops reading is still detected |
+| Detect a stalled connection, also while a write is blocked | keep-alive (`KeepAliveInterval`, `KeepAliveCountMax`): the probes don't wait for pending writes, so a server that stops reading is still detected. There is no send timeout to set: keep-alive covers the connection, and `SftpClient.OperationTimeout` an SFTP request the server leaves unanswered |
 | RSA SHA-2 signatures with servers that announce them | `server-sig-algs` (RFC 8308) is used to pick `rsa-sha2-512` or `rsa-sha2-256` |
 | FIPS-approved algorithms only | `SshClientOptions.FipsMode`, including post-quantum key exchange on .NET 10 and later |
+| Tracing and metrics | an `ActivitySource` and a `Meter`, for OpenTelemetry or your own listener (see [Errors and diagnostics](diagnostics.md)) |
 | Cancellation everywhere | a `CancellationToken` on every network operation |
 | Open a channel type or send a global request that the server defines | `client.OpenChannelAsync(type, data)` returns an `SshCustomChannel` with a `Stream`; `client.SendGlobalRequestAsync(name, data)` (see [Vendor channels and global requests](how-to/custom-channels.md)) |
 
@@ -107,7 +111,7 @@ See [Connecting](connecting.md) for streams, jump hosts and timeouts.
 | `ConnectionInfo.CompressionAlgorithms` (moving `zlib@openssh.com` before `none`) | `SshClientOptions.Compression = true` (`Compression yes` in `ssh_config`); off by default, as in `ssh` |
 | `ConnectionInfo.CurrentClientEncryption`, `CurrentServerCompressionAlgorithm` and the other `Current*` properties | `client.Algorithms` (`EncryptionClientToServer`, `CompressionServerToClient`, ...) |
 | `ConnectionInfo.ProxyType`, `ProxyHost`, `ProxyPort`, `ProxyUsername`, `ProxyPassword` | `SshClientOptions.Proxy = SshProxy.Http(host, port, credentials)` (or `Socks5`, `Socks4`, or `SshProxy.FromUri(new Uri("socks5://proxy:1080"))`) |
-| `client.IsConnected` | `client.IsConnected`; `client.ConnectionClosed` (a `CancellationToken`) fires when the connection drops |
+| `client.IsConnected` | `client.IsConnected`; `client.ConnectionClosed` (a `CancellationToken`) fires when the connection drops. Both report what is known so far; `await client.PingAsync()` asks the server |
 | `client.ErrorOccurred` event | `client.ConnectionClosed` and `client.ConnectionError` |
 | `client.ConnectionInfo.ServerVersion` | `client.ServerIdentification` |
 
@@ -302,6 +306,7 @@ await using var forward = await client.ForwardLocalPortAsync(new IPEndPoint(IPAd
 | (no local Unix-socket forwarding) | `client.ForwardLocalPortAsync(localEndPoint, remoteSocketPath)` (`ssh -L port:/remote.sock`) and `ForwardLocalUnixSocketAsync(localSocketPath, ...)` (`ssh -L /local.sock:...`) |
 | `forward.Start()`, `Stop()` | started when returned; stopped by `DisposeAsync` |
 | (no remote Unix-socket forwarding) | `client.ForwardRemoteUnixSocketAsync(remoteSocketPath, localHost, localPort)` or `(remoteSocketPath, localSocketPath)` (`ssh -R /socket:target`) |
+| `ForwardedPort.Exception`, `RequestReceived` | logged through `SshClientOptions.Logger`: a refused or failed connection does not stop the forwarding (see [Logging](diagnostics.md#logging)). To see or decide each connection, use a remote forwarding with a handler |
 | `client.ForwardedPorts` | `client.LocalForwardings`, `RemoteForwardings`, `RemoteSocketForwardings`, `DynamicForwardings` (the ones started from `ssh_config`) |
 | (none) | `client.OpenTcpTunnelAsync(host, port)` and `OpenUnixSocketTunnelAsync(path)`: a `Stream` to the far end, without a local listener |
 
@@ -346,7 +351,7 @@ await sftp.UploadFileAsync("report.pdf", "incoming/report.pdf");
 | `WorkingDirectory`, `ChangeDirectory` | none: pass full paths, or paths relative to the login directory (`GetHomeDirectoryAsync`) |
 | `SftpPathNotFoundException`, `SftpPermissionDeniedException` | `SftpException` with `Status` `NoSuchFile`, `PermissionDenied` (and `Path`) |
 | upload/download callbacks | `SftpTransferOptions.Progress` |
-| `BufferSize`, `MaxPendingReads` | taken from the server's limits; `SftpTransferOptions.MaxRequestsInFlight` |
+| `BufferSize`, `MaxPendingReads` | taken from the server's limits; `SftpTransferOptions.MaxRequestsInFlight`. Set it to 1 to download from a server that acts on the first read past the end of a file (some archive or delete the file then): reads are otherwise sent ahead, so one can pass the end while others are still unanswered |
 
 ## SCP
 
