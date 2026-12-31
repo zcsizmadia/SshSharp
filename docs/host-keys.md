@@ -209,6 +209,8 @@ or keeps to FIPS-approved algorithms (`FipsMode`); `Timeout` bounds each connect
 `Timeout.InfiniteTimeSpan` for none). For a host behind a jump host, pass a callback that opens each connection:
 `SshClient.ScanHostKeysAsync(ct => new ValueTask<Stream>(jump.OpenTcpTunnelAsync("internal-host", 22, ct)))`.
 
+For the algorithms a server offers rather than its keys, see [Scan a server's algorithms](how-to/scan-servers.md) <span class="badge text-bg-primary">1.5</span>.
+
 ## After connecting
 
 `client.HostKey` is the verified key (`KeyType`, `Algorithm`, `Fingerprint`, `PublicKey`, `KeySizeBits`, and `Certificate`

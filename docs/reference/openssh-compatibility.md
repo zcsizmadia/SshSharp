@@ -26,6 +26,7 @@ authentication, and what is left out. For what each `ssh_config` option does, di
 | A changed key accepted under `StrictHostKeyChecking no` gets no password, agent, delegated Kerberos ticket or port forwarding | Same (1.2; the ticket since 1.3.1) | [A changed key under `No`](../how-to/verify-host-keys.md#a-changed-key-under-no) |
 | `UpdateHostKeys` (`hostkeys-00@openssh.com`, `hostkeys-prove-00@openssh.com`), and the cases where it leaves `known_hosts` alone | Same | The cases follow OpenSSH 10.7 (1.5; 9.2p1 before); a second announcement fails the connection |
 | `RevokedHostKeys` (KRLs and key lists), `KnownHostsCommand` | Same | For a port other than 22, `KnownHostsCommand` also runs for the host without the port, to find `@revoked` keys (1.3.1), as in OpenSSH 10.7 ([17759bec1b](https://github.com/openssh/openssh-portable/commit/17759bec1b)) |
+| `ssh-keyscan`, and `-O json` for the algorithms a server offers | Same (`-O json` since 1.5) | `SshClient.ScanHostKeysAsync` and `ScanServerAsync`, a typed result instead of JSON ([Scan a server's algorithms](../how-to/scan-servers.md)) |
 | `CheckHostIP` | Not supported | Parsed, with no effect |
 | `VerifyHostKeyDNS` (SSHFP records) | Differs | Decided against ([Design notes](../design.md)) |
 

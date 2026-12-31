@@ -68,6 +68,7 @@ Every feature, with its API and the page that shows how:
 | Revoked host keys (`RevokedHostKeys`: OpenSSH KRLs from `ssh-keygen -k`, or key lists) | ✅ | ❌ |
 | `UpdateHostKeys` (key rotation) | ✅ | ❌ |
 | Host key scanning (`ssh-keyscan`) | ✅ | ❌ |
+| Scanning a server's algorithms (`ssh-keyscan -O json`) | ✅ (1.5) | ❌ |
 | ProxyJump chains (ssh_config or in code), ProxyCommand | ✅ | ❌ |
 | HTTP and SOCKS 4/5 proxies | ✅ | ✅ |
 | Connect over any `Stream` (WebSocket, named pipe, your own tunnel) | ✅ | ❌ |

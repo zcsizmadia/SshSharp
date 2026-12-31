@@ -99,6 +99,7 @@ flowchart LR
 - **It covers the key exchange only**, which protects the traffic from being recorded now and decrypted later. Host keys and user
   keys may still sign classically (`ssh-ed25519`, ECDSA, RSA). Post-quantum signatures are the keys' own matter: see
   [Post-quantum keys](agent-and-keys.md#post-quantum-keys).
+- To find the servers that lack one first, see [Scan a server's algorithms](scan-servers.md#find-the-servers-without-a-post-quantum-key-exchange).
 - Servers that have a hybrid: OpenSSH 8.5 and later (`sntrup761x25519-sha512@openssh.com`), and 9.9 and later (`mlkem768x25519-sha256`).
 
 ## Choose which keys are offered, and how they sign

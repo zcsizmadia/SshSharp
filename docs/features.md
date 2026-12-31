@@ -47,6 +47,7 @@ The four packages share one version: `SshSharp` (the client), `SshSharp.Extensio
 | Revoked host keys | OpenSSH KRLs and key lists | `KnownHostsVerifier.RevokedHostKeys`; `RevokedHostKeys` | [Host keys](host-keys.md) |
 | Host key rotation | Learns the server's other host keys (`hostkeys-00@openssh.com`), and leaves `known_hosts` alone in the same cases as `ssh` <span class="badge text-bg-primary">1.2</span> | `KnownHostsVerifier.UpdateHostKeys`; `UpdateHostKeys` | [Host keys](host-keys.md) |
 | `KnownHostsCommand` | Gets known hosts from a command (an opt-in) | `KnownHostsCommand`; `AllowKnownHostsCommand` | [Directives](reference/ssh-config.md) |
+| Server scanning | A server's version, the algorithms it offers, what would be negotiated and its host key, without logging in, as `ssh-keyscan -O json` <span class="badge text-bg-primary">1.5</span> | `SshClient.ScanServerAsync` | [Scan a server's algorithms](how-to/scan-servers.md) |
 | Host key scanning | Fetches a server's host keys without logging in, as `ssh-keyscan` | `SshClient.ScanHostKeysAsync` | [Verify host keys](how-to/verify-host-keys.md) |
 
 ## Authentication and keys

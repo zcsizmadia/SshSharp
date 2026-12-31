@@ -113,8 +113,8 @@ internal sealed class SshTransport : IAsyncDisposable
         ? new AgentBinding(hostKey.Presented, sessionId, signature)
         : null;
 
-    /// <summary>The host key algorithms the server offered in its first KEXINIT; set before negotiation, so also when it fails.</summary>
-    public IReadOnlyList<string>? ServerHostKeyAlgorithms { get; private set; }
+    /// <summary>What the server offered in its first KEXINIT; set before negotiation, so also when it fails.</summary>
+    public KexInitMessage? ServerInit { get; private set; }
 
     /// <summary>How many key exchanges have completed, including the first.</summary>
     public int KeyExchangeCount { get; private set; }
@@ -394,7 +394,7 @@ internal sealed class SshTransport : IAsyncDisposable
         var serverInit = KexInitMessage.Parse(serverInitPayload);
         if (initial)
         {
-            ServerHostKeyAlgorithms = serverInit.ServerHostKeyAlgorithms;
+            ServerInit = serverInit;
         }
 
         var negotiated = AlgorithmNegotiator.Negotiate(clientInit, serverInit, _options.Preferences.RequirePostQuantum);
