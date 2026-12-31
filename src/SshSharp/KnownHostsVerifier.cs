@@ -98,12 +98,22 @@ public sealed class KnownHostsVerifier : SshHostKeyVerifier
     public Func<SshHostKeyPrompt, CancellationToken, ValueTask<bool>>? AskHostKey { get; init; }
 
     /// <summary>The user's <c>~/.ssh/known_hosts</c> and <c>known_hosts2</c>, plus the system-wide files, as <c>ssh</c> uses by default.</summary>
-    public static KnownHostsVerifier ForCurrentUser(StrictHostKeyChecking policy = StrictHostKeyChecking.Ask)
+    /// <param name="policy">How unknown and changed keys are handled. The verifier has no <see cref="AskHostKey"/>, so
+    /// <see cref="StrictHostKeyChecking.Ask"/> refuses an unknown key, as <see cref="StrictHostKeyChecking.Yes"/> does; to ask the user, use
+    /// <see cref="ForCurrentUser(StrictHostKeyChecking, Func{SshHostKeyPrompt, CancellationToken, ValueTask{bool}})"/>.</param>
+    public static KnownHostsVerifier ForCurrentUser(StrictHostKeyChecking policy = StrictHostKeyChecking.Ask) => ForCurrentUser(policy, askHostKey: null);
+
+    /// <summary>The user's <c>~/.ssh/known_hosts</c> and <c>known_hosts2</c>, plus the system-wide files, as <c>ssh</c> uses by default, with a
+    /// callback that asks whether to trust an unknown key.</summary>
+    /// <param name="policy">How unknown and changed keys are handled.</param>
+    /// <param name="askHostKey">The verifier's <see cref="AskHostKey"/>: called for an unknown key when <paramref name="policy"/> is
+    /// <see cref="StrictHostKeyChecking.Ask"/>, and not used by the other policies. Null refuses unknown keys in that mode.</param>
+    public static KnownHostsVerifier ForCurrentUser(StrictHostKeyChecking policy, Func<SshHostKeyPrompt, CancellationToken, ValueTask<bool>>? askHostKey)
     {
         // Stryker disable once String : a line with no directive SshSharp reads leaves every setting at its default, and these files do not
         // depend on the host name
         var defaults = SshConfig.Parse(string.Empty).Resolve("localhost");
-        return new KnownHostsVerifier(defaults.UserKnownHostsFiles, defaults.GlobalKnownHostsFiles) { Policy = policy };
+        return new KnownHostsVerifier(defaults.UserKnownHostsFiles, defaults.GlobalKnownHostsFiles) { Policy = policy, AskHostKey = askHostKey };
     }
 
     /// <summary>The files, policy and hashing from a resolved <c>ssh_config</c> (<c>UserKnownHostsFile</c>, <c>GlobalKnownHostsFile</c>,

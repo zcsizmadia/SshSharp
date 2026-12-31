@@ -415,6 +415,35 @@ public sealed class KnownHostsVerifierTests : IDisposable
         await Assert.That(async () => await Verifier(StrictHostKeyChecking.Yes).VerifyAsync(null!, default)).Throws<ArgumentNullException>();
     }
 
+    [Test]
+    public async Task ForCurrentUser_WithACallback_AsksAboutAnUnknownKey()
+    {
+        // The files are the real user's, so the callback always declines: an accepted key would be recorded there.
+        var asked = 0;
+        ValueTask<bool> Decline(SshHostKeyPrompt prompt, CancellationToken cancellationToken)
+        {
+            asked++;
+            return ValueTask.FromResult(false);
+        }
+
+        var context = Context(Ed25519Key(), host: $"{Guid.NewGuid():N}.invalid");
+        var verdict = await KnownHostsVerifier.ForCurrentUser(StrictHostKeyChecking.Ask, Decline).VerifyAsync(context, default);
+        await Assert.That(verdict.IsAccepted).IsFalse();
+        await Assert.That(asked).IsEqualTo(1);
+
+        // Yes never asks.
+        var strict = KnownHostsVerifier.ForCurrentUser(StrictHostKeyChecking.Yes, Decline);
+        await Assert.That(strict.Policy).IsEqualTo(StrictHostKeyChecking.Yes);
+        verdict = await strict.VerifyAsync(context, default);
+        await Assert.That(verdict.IsAccepted).IsFalse();
+        await Assert.That(asked).IsEqualTo(1);
+
+        // Without a callback, Ask refuses.
+        await Assert.That(KnownHostsVerifier.ForCurrentUser().AskHostKey is null).IsTrue();
+        verdict = await KnownHostsVerifier.ForCurrentUser(StrictHostKeyChecking.Ask, null).VerifyAsync(context, default);
+        await Assert.That(verdict.IsAccepted).IsFalse();
+    }
+
     /// <summary>Collects log entries.</summary>
     private sealed class ListLogger : ILogger
     {

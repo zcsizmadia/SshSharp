@@ -15,6 +15,25 @@ internal static class HostKeys
         return verifier;
     }
 
+    public static SshHostKeyVerifier Ask()
+    {
+        // <ask>
+        // The same files; an unknown key is shown to the user, and recorded in ~/.ssh/known_hosts when they accept it.
+        var verifier = KnownHostsVerifier.ForCurrentUser(StrictHostKeyChecking.Ask, (prompt, ct) =>
+        {
+            Console.WriteLine($"Unknown host key for {prompt.Context.Host}: {prompt.Context.HostKey.KeyType} {prompt.Context.HostKey.Fingerprint}");
+            if (prompt.KnownKeyTypes.Count > 0)
+            {
+                Console.WriteLine($"WARNING: this host is already known by another key ({string.Join(", ", prompt.KnownKeyTypes)}).");
+            }
+
+            Console.Write("Trust it (yes/no)? ");
+            return ValueTask.FromResult(Console.ReadLine()?.Trim() == "yes");
+        });
+        // </ask>
+        return verifier;
+    }
+
     public static SshHostKeyVerifier AppFile()
     {
         // <app-file>
