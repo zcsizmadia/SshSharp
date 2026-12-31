@@ -151,7 +151,7 @@ always finish. A sweep cuts the connection at 13 points from the first byte to w
 
 ## Stress testing and intermittent failures
 
-A stress workflow runs the unit tests on every platform, and the interop tests against every server, in a loop (100 iterations
+A stress workflow runs the unit tests on every platform, and the interop tests against every server, in a loop (20 iterations
 per job for a release). It uses an instrumented build that:
 - tracks every pooled buffer and reports a buffer returned twice, with both stacks (the earlier one with method names only:
   formatting file and line numbers on every return slowed the build enough to change the timing it is there to observe)
