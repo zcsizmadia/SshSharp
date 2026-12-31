@@ -28,6 +28,13 @@ Pass a callback to be asked about an unknown key, as `ssh` asks <span class="bad
 
 [!code-csharp[](../snippets/HostKeys.cs#ask)]
 
+> [!CAUTION]
+> Never return `true` without a real check, such as a person comparing the fingerprint with one they got another way. A callback that
+> always accepts trusts whoever answers the first connection, and is weaker than `AcceptNew`, which refuses another key type for a
+> host it already knows. Show `KnownKeyTypes`: a man in the middle can present a type `known_hosts` does not have for the host, and
+> that is asked about as an unknown key, not rejected as a changed one. An accepted key is saved in the user's
+> `~/.ssh/known_hosts`, so `ssh` and other programs that read the file trust it too.
+
 `Ask` is the default policy, but it needs the callback: `ForCurrentUser()` without one rejects unknown hosts, as `Yes` does.
 
 ## A trust store of your own

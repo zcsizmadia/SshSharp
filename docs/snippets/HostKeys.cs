@@ -22,6 +22,11 @@ internal static class HostKeys
         var verifier = KnownHostsVerifier.ForCurrentUser(StrictHostKeyChecking.Ask, (prompt, ct) =>
         {
             Console.WriteLine($"Unknown host key for {prompt.Context.Host}: {prompt.Context.HostKey.KeyType} {prompt.Context.HostKey.Fingerprint}");
+            if (prompt.KnownKeyTypes.Count > 0)
+            {
+                Console.WriteLine($"WARNING: this host is already known by another key ({string.Join(", ", prompt.KnownKeyTypes)}).");
+            }
+
             Console.Write("Trust it (yes/no)? ");
             return ValueTask.FromResult(Console.ReadLine()?.Trim() == "yes");
         });

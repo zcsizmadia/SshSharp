@@ -39,7 +39,8 @@ the one from step 2:
 
 > [!WARNING]
 > Compare the fingerprint with one you got another way (the server's console, its provisioning output) before you answer `yes`.
-> A changed key is never asked about: it is rejected, as `ssh` rejects it.
+> A changed key is never asked about: it is rejected, as `ssh` rejects it. Be suspicious when the host is already known by another
+> type of key: a man in the middle can present a type you have no key for.
 
 ## 4. Run the checks
 

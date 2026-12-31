@@ -50,6 +50,11 @@ internal static class Tutorial
         {
             Console.WriteLine($"The authenticity of host '{prompt.Context.Host}' can't be established.");
             Console.WriteLine($"{prompt.Context.HostKey.KeyType} key fingerprint is {prompt.Context.HostKey.Fingerprint}.");
+            if (prompt.KnownKeyTypes.Count > 0)
+            {
+                Console.WriteLine($"WARNING: this host is already known by another key ({string.Join(", ", prompt.KnownKeyTypes)}).");
+            }
+
             Console.Write("Are you sure you want to continue connecting (yes/no)? ");
             return ValueTask.FromResult(Console.ReadLine()?.Trim() == "yes");   // accepted keys are added to known_hosts
         });
