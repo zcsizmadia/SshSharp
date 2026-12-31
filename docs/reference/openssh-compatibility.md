@@ -67,6 +67,7 @@ authentication, and what is left out. For what each `ssh_config` option does, di
 | Local, remote, dynamic (SOCKS) and remote dynamic forwarding; `PermitRemoteOpen` | Same | [Port forwarding](../how-to/port-forwarding.md) |
 | Unix socket forwarding (`streamlocal`) | Same | |
 | `StreamLocalBindUnlink` removes only a socket | Same (1.5) | As OpenSSH 10.7; before, any file |
+| `touch-required` and `verify-required` in allowed-signers files | Read (1.5) | As OpenSSH 10.7. They apply to FIDO signatures, which SshSharp does not verify and so refuses ([Signing](../signing.md#the-allowed-signers-file)) |
 | Agent forwarding (`auth-agent@openssh.com` and `agent-connect`) | Same | |
 | `no-more-sessions@openssh.com` | Same | `SshClient.PreventNewSessionsAsync` |
 | `ChannelTimeout`, `ObscureKeystrokeTiming` | Same | |

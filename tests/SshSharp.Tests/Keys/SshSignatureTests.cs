@@ -508,6 +508,36 @@ public class SshSignatureTests
     }
 
     [Test]
+    [Arguments("touch-required")]
+    [Arguments("no-touch-required")]
+    [Arguments("verify-required")]
+    [Arguments("no-verify-required")]
+    [Arguments("Touch-Required,verify-required,namespaces=\"git\"")]
+    [Arguments("touch-required,no-touch-required")]
+    public async Task TheSecurityKeyOptions_AreRead_AndApplyToNoOtherKey(string options)
+    {
+        // OpenSSH 10.7 (#552). They ask something of a FIDO signature; ssh-keygen ignores them for any other key.
+        using var key = Generate(SshKeyType.Ed25519, 0);
+        using var other = Generate(SshKeyType.Ed25519, 0);
+        var signers = SshAllowedSigners.Parse($"alice@example.com {options} {KeyText(key)}\nbob@example.com {KeyText(other)}");
+        await Assert.That(signers.Count).IsEqualTo(2);
+        var signature = await SshSignature.SignAsync(key, Message, "git");
+        await Assert.That(signers.Verify(signature, "alice@example.com", Message, "git")).IsTrue();
+    }
+
+    [Test]
+    [Arguments("touch-required=\"yes\"")]
+    [Arguments("verify-required=\"\"")]
+    [Arguments("no-cert-authority")]
+    [Arguments("touch-required,touch-required")]
+    public async Task AMalformedSecurityKeyOption_RejectsTheFile(string options)
+    {
+        using var key = Generate(SshKeyType.Ed25519, 0);
+        await Assert.That(() => SshAllowedSigners.Parse($"alice@example.com {options} {KeyText(key)}"))
+            .Throws<FormatException>().WithMessageContaining("line 1");
+    }
+
+    [Test]
     public async Task FindPrincipals_AnswersFromTheFirstMatchingLine_AsSshKeygenDoes()
     {
         using var key = Generate(SshKeyType.Ed25519, 0);

@@ -516,7 +516,8 @@ connection, but not read or change it: each host's key is verified end to end, b
 - An allowed-signers file is parsed strictly, as `ssh-keygen` does: an unknown or repeated option rejects the whole file
   rather than silently dropping a restriction. A `cert-authority` line accepts only user certificates it issued, within their
   validity, for a principal the certificate names and the line allows, and without critical options: a certificate its authority
-  restricted (`force-command`, `source-address`) cannot sign files or commits.
+  restricted (`force-command`, `source-address`) cannot sign files or commits. `touch-required` and `verify-required` are read but
+  need no enforcing (since 1.5): they apply to FIDO signatures, and those are never accepted.
 - A certificate principal with a comma or a wildcard (`*`, `?`) is ignored. Split on commas, as `ssh-keygen -Y find-principals`
   output often is, it would read as several names, and a line allowing `*@example.com` would vouch for one it does not allow.
 
