@@ -122,7 +122,7 @@ Applied only with `SshConfigConnectOptions.StartForwardings = true`, since they 
 | `PermitRemoteOpen` | `PermitRemoteOpen` | The destinations remote dynamic forwarding (`RemoteForward` with a port only) may connect to: `host:port` entries (`[address]:port` for IPv6), with `*` for any host or any port; `any` (the default) or `none`. As in OpenSSH, names are compared as given, with no pattern matching and no address lookup: `localhost:8080` does not allow `127.0.0.1:8080`. Entries that do not parse allow nothing. |
 | `DynamicForward` | `DynamicForwards` | SOCKS 4/4a/5, without authentication, as in `ssh`. In code, `ForwardDynamicPortAsync` can require a SOCKS 5 user name and password. |
 | `GatewayPorts` | `GatewayPorts` | Default bind address for forwardings without one. |
-| `StreamLocalBindUnlink` | `StreamLocalBindUnlink` | `yes` removes an existing file where `LocalForward` creates its Unix socket (a stale socket); without it, that forwarding fails, as in `ssh`. |
+| `StreamLocalBindUnlink` | `StreamLocalBindUnlink` | `yes` removes a stale socket where `LocalForward` creates its own; without it, that forwarding fails. A file that is not a socket is never removed, and fails the forwarding (since 1.5, as in OpenSSH 10.7). |
 | `StreamLocalBindMask` | `StreamLocalBindMask` | The permissions cleared from a Unix socket `LocalForward` creates here, in octal: `0177` (the default) gives 0600, owner-only; `0117` gives 0660. On Windows the socket stays the current user's whatever the mask. |
 | `ExitOnForwardFailure` | `ExitOnForwardFailure` | A forwarding that cannot start fails the connection. |
 | `ClearAllForwardings` | (in `Options`) | Starts none. |

@@ -30,7 +30,7 @@ the application passes, `SetEnv`, `RequestTTY`, `RemoteCommand`), agent keys Ssh
 and FIDO P-384 keys), special files as upload sources, a `CLOSE` the server refuses after an upload, `CHANNEL_OPEN_FAILURE` for
 a channel already open, the rate limit on log entries for refused agent requests, `Match` criteria that cannot be evaluated,
 the modes `known_hosts` and `~/.ssh` are written with, NULs in revoked-key lists, KRL authorities that are certificates, and
-certificate principals in allowed-signers checks. The 1.5.0 review added: the host key order that follows the keys already known.
+certificate principals in allowed-signers checks. The 1.5.0 review added: the host key order that follows the keys already known, and `StreamLocalBindUnlink`, which now removes only sockets.
 
 ## Trusted
 
@@ -397,9 +397,9 @@ A few limits keep these from getting around what the library enforces elsewhere:
   `socketMode`) or the configuration (`StreamLocalBindMask`) can widen it on Unix, for example to the owner's group; everyone the
   mode lets connect can then use the SSH connection. Windows keeps the current-user ACL whatever the mode: a Unix mode has no
   faithful ACL counterpart, and the library narrows rather than guesses. The permission is set between `bind` and `listen`, while
-  the socket refuses connections, so no one the mode leaves out can connect in between. It never replaces an existing file unless
-  `ssh_config` says `StreamLocalBindUnlink yes` (then whatever file is at that path is deleted, as `ssh` does), and it removes its
-  socket file when it stops. The paths come from the application or the configuration; they are not logged.
+  the socket refuses connections, so no one the mode leaves out can connect in between. It never replaces an existing file, except a
+  socket when `ssh_config` says `StreamLocalBindUnlink yes`: any other file, a link included, is left alone and the forwarding fails
+  (since 1.5, as in OpenSSH 10.7; before, whatever was there was deleted). It removes its socket file when it stops. The paths come from the application or the configuration; they are not logged.
 - The SOCKS proxy supports only CONNECT (SOCKS 4, 4a and 5). Started without credentials it has no authentication (like `ssh -D`):
   anyone who can reach its address can use the SSH connection, so it should listen on loopback. Started with a `NetworkCredential`,
   it takes only SOCKS 5 with username/password authentication (RFC 1929) and refuses SOCKS 4 and clients that do not authenticate,
