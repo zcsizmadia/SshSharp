@@ -17,7 +17,7 @@ Console.WriteLine(result.StandardOutputText);
 ```
 
 > **Status:** 1.x: the public API follows semantic versioning, so breaking changes wait for a major version. The managed
-> cryptography has had an internal constant-time review but not yet an outside one. The client's behavior is reviewed against
+> cryptography has had an internal constant-time review but no outside one. The client's behavior is reviewed against
 > OpenSSH's, most recently through OpenSSH 10.7
 > ([#419](https://github.com/zcsizmadia/SshSharp/issues/419)); see
 > [OpenSSH compatibility](https://github.com/zcsizmadia/SshSharp/blob/main/docs/reference/openssh-compatibility.md) for what
@@ -42,7 +42,7 @@ Console.WriteLine(result.StandardOutputText);
   included).
 - **Forwarding:** local, remote and dynamic (SOCKS 5 with a password if you like), Unix sockets on either end, remote
   forwarding to a handler in your code, `HttpClient` through the connection.
-- **Cryptography:** post-quantum key exchange, ChaCha20-Poly1305 and AES-GCM, strict key exchange, a FIPS mode, delayed
+- **Cryptography:** post-quantum key exchange and ML-DSA hybrid keys, ChaCha20-Poly1305 and AES-GCM, strict key exchange, a FIPS mode, delayed
   compression; no legacy algorithms.
 - **.NET integration:** dependency injection (named and keyed endpoints, a shared reconnecting connection, health checks),
   SFTP as `IFileSystem` or `IFileProvider`.
@@ -81,13 +81,13 @@ Every feature, with its API and the page that shows how:
 | SSH agent (`ssh-agent`, Windows OpenSSH agent, PuTTY's Pageant) | ✅ | ❌ |
 | Agent forwarding | ✅ | ❌ |
 | An in-process agent from your keys and KMS/HSM signers, and a filter or confirmation for each forwarded agent request | ✅ | ❌ |
-| FIDO security keys through the agent (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`, and their certificates) | ✅ | ❌ |
+| FIDO security keys through the agent (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ecdsa-sha2-nistp384@openssh.com`, and their certificates) | ✅ | ❌ |
 | Agent key management (`ssh-add`: add with lifetime, confirmation or destination constraints (`-h`), remove, lock; `AddKeysToAgent`), and signing with destination-constrained keys | ✅ | ❌ |
 | Password, public key, keyboard-interactive, multi-factor | ✅ | ✅ |
 | Kerberos (GSSAPI, `gssapi-with-mic`; .NET 10) | ✅ | ❌ |
 | OpenSSH certificates | User and host; issuing them as a CA; checking them against a KRL | User (authentication) |
 | Private key formats | OpenSSH, PKCS#1/#8, SEC1, PuTTY `.ppk` | OpenSSH, PKCS#1/#8, PuTTY `.ppk`, ssh.com |
-| Key generation (Ed25519, ECDSA, RSA) and export (OpenSSH, PKCS#8, PuTTY `.ppk`) | ✅ | ❌ |
+| Key generation (Ed25519, ECDSA, RSA, ML-DSA hybrids) and export (OpenSSH, PKCS#8, PuTTY `.ppk`) | ✅ | ❌ |
 | Signing and verifying files and git commits (`ssh-keygen -Y`, SSHSIG, allowed-signers files) | ✅ | ❌ |
 | Post-quantum key exchange `sntrup761x25519-sha512` (OpenSSH 8.5+, also as `@openssh.com`) | ✅ (managed: every platform, .NET 8 too) | ✅ |
 | Post-quantum key exchange `mlkem768x25519-sha256` (OpenSSH 9.9+) | ✅ (.NET 10+ with platform ML-KEM) | ✅ |
@@ -134,13 +134,12 @@ or a long track record. Moving from SSH.NET? See the
 [Tmds.Ssh](https://github.com/tmds/Tmds.Ssh) is another async-first .NET SSH client, MIT-licensed, that implements modern algorithms
 only. The table lists differences we verified in its source.
 
-Checked on 2026-12-23 against Tmds.Ssh 0.90.2 ([NuGet](https://www.nuget.org/packages/Tmds.Ssh), published 2026-12-20), by
-reading the source files of its release commit [`45c6837`](https://github.com/tmds/Tmds.Ssh/tree/45c6837d1cc8d906fef52deb4dce5828bae99ce4/src/Tmds.Ssh)
-and of its `main` branch at commit [`a8f37f3`](https://github.com/tmds/Tmds.Ssh/tree/a8f37f3aa6c4eb9c4580235a109479f1ae754301/src/Tmds.Ssh)
-(2026-12-22). Tmds.Ssh is pre-1.0 and changes quickly, so check its current source and
+Checked on 2026-12-30 against Tmds.Ssh 0.91.0 ([NuGet](https://www.nuget.org/packages/Tmds.Ssh), published 2026-12-23): the source of
+0.90.2, and what changed up to the release commit
+[`1cecffd`](https://github.com/tmds/Tmds.Ssh/tree/1cecffd94c4b1a780721e50afe2fab37fc09ff4c/src/Tmds.Ssh). Tmds.Ssh is pre-1.0 and changes quickly, so check its current source and
 [documentation](https://tmds.github.io/Tmds.Ssh/); corrections are welcome.
 
-| | SshSharp | Tmds.Ssh 0.90.2 |
+| | SshSharp | Tmds.Ssh 0.91.0 |
 |---|---|---|
 | Version | 1.x (stable public API) | 0.x (pre-1.0) |
 | Target frameworks | .NET 8, .NET 10, .NET 11 | .NET 8, 9, 10 and 11 |
@@ -151,7 +150,7 @@ and of its `main` branch at commit [`a8f37f3`](https://github.com/tmds/Tmds.Ssh/
 | Jump hosts | ✅ (`ProxyJump`, or `JumpHosts` in code) | ✅ (`ProxyJump`, or `SshProxy` and `Proxy.Chain` in code) |
 | HTTP and SOCKS proxies for the connection | ✅ | ❌ (`SshProxy` is the only proxy type; `Proxy`'s connect member is internal, so other types cannot be added from outside the library) |
 | Password, public key, Kerberos (`gssapi-with-mic`) | ✅ | ✅ |
-| Keyboard-interactive | ✅ | ❌ in 0.90.2; added on `main` for the next release |
+| Keyboard-interactive | ✅ | ✅ (since 0.91.0) |
 | OpenSSH user certificates | ✅ (and issuing them as a CA) | ✅ |
 | ML-DSA hybrid signatures ([draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)) | `ssh-mldsa44-ed25519` and `ssh-mldsa87-p384`: host keys, user keys, certificates and OpenSSH key files (1.5; .NET 10+ with platform ML-DSA), and keys held by an agent (1.4; every platform) | `ssh-mldsa44-ed25519`: host keys, user keys, certificates and OpenSSH key files |
 | SSH agent | `ssh-agent`, Windows OpenSSH agent, Pageant | `SSH_AUTH_SOCK`, Windows OpenSSH agent |

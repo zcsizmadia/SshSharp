@@ -104,6 +104,32 @@ public sealed class UpdateHostKeysTests : IDisposable
     }
 
     [Test]
+    public async Task AKeyThisPlatformCannotVerify_IsLeftOut_AndTheOthersAreLearned()
+    {
+        // OpenSSH 10.7 announces its ML-DSA key too. Without platform ML-DSA its proof cannot be checked, which must not count as a forgery.
+        var current = FakeHostKey.Ed25519();
+        var ecdsa = FakeHostKey.Ecdsa(256);
+        using var generated = global::SshSharp.Crypto.CompositeMlDsa.IsSupported ? SshPrivateKey.Generate(SshKeyType.MlDsa44Ed25519) : null;
+        var hybrid = generated is not null ? FakeHostKey.From(generated) : FakeHostKey.PublicOnly(await MlDsaFixture());
+        File.WriteAllText(KnownHosts, Line(current));
+        await using var server = new FakeSessionServer(new FakeServerOptions { HostKey = current }) { AnnouncedHostKeys = [current, hybrid, ecdsa] };
+        await using var client = await ConnectAsync(server, update: true);
+
+        string[] expected = generated is not null
+            ? [Line(current).TrimEnd(), Line(hybrid).TrimEnd(), Line(ecdsa).TrimEnd()]
+            : [Line(current).TrimEnd(), Line(ecdsa).TrimEnd()];
+        for (var i = 0; i < 500 && !Recorded().SequenceEqual(expected); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        await Assert.That(Recorded()).IsEquivalentTo(expected);
+    }
+
+    private static async Task<byte[]> MlDsaFixture() =>
+        Convert.FromBase64String((await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "mldsa", "mldsa44-ed25519.pub"))).Split(' ')[1]);
+
+    [Test]
     public async Task InvalidProofs_RecordNothing()
     {
         var current = FakeHostKey.Ed25519();

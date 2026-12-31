@@ -111,7 +111,7 @@ that name does. A key is offered only with an algorithm the list allows, and is 
 |---|---|
 | Ed25519, ECDSA | its type: `ssh-ed25519`, `ecdsa-sha2-nistp256` (or 384, 521) |
 | RSA | `rsa-sha2-512` and `rsa-sha2-256` (never SHA-1 `ssh-rsa`) |
-| FIDO security key, through an agent | `sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com` |
+| FIDO security key, through an agent | `sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com` (or 384) |
 | ML-DSA hybrid | its type: `ssh-mldsa44-ed25519`, `ssh-mldsa87-p384` |
 | A key with its certificate | the certificate's, such as `ssh-ed25519-cert-v01@openssh.com` or `ssh-mldsa44-ed25519-cert`; the plain name does not allow it |
 
@@ -158,7 +158,8 @@ replacing the key.
 
 `CASignatureAlgorithms` lists the signature algorithms a certificate authority may have signed a host certificate with, as
 `ssh_config`'s directive of that name does <span class="badge text-bg-primary">1.2</span>. Unset, SshSharp accepts `ssh-ed25519`,
-the three `ecdsa-sha2-nistp*` and `rsa-sha2-512`, `rsa-sha2-256`. A list can only narrow that set: SHA-1 `ssh-rsa` and the FIDO
+the three `ecdsa-sha2-nistp*`, `rsa-sha2-512` and `rsa-sha2-256`, and, where the platform has ML-DSA, `ssh-mldsa44-ed25519` and
+`ssh-mldsa87-p384`. A list can only narrow that set: SHA-1 `ssh-rsa` and the FIDO
 `sk-*` algorithms, which `ssh`'s defaults have, are never accepted from an authority, and naming one throws `ArgumentException`.
 
 [!code-csharp[](../snippets/Algorithms.cs#ca-signature-algorithms)]
@@ -167,8 +168,8 @@ What counts is the algorithm of the authority's signature, not its key type: an 
 `rsa-sha2-256`. A host certificate signed with an algorithm the list leaves out cannot be used, as one that has expired: as `ssh`
 does, the verifier logs a warning and checks the certified key as a plain key (see
 [Host certificates that cannot be used](../host-keys.md#host-certificates-that-cannot-be-used)). A list that leaves nothing, such as
-`Remove("*")`, throws `ArgumentException` before anything is sent. `FipsMode` does not change it: it decides what is negotiated,
-while a certificate's authority is checked after that.
+`Remove("*")`, throws `ArgumentException` before anything is sent. `FipsMode` narrows it further: a certificate whose
+authority signed with Ed25519 (or `ssh-mldsa44-ed25519`) cannot be used then, and its key is checked as a plain key.
 
 ```mermaid
 flowchart LR

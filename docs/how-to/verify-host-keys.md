@@ -173,8 +173,9 @@ throw `ArgumentException` for such a value and write nothing.
 - **Revocation.** `RevokedHostKeys` (a key list or an OpenSSH KRL) refuses keys in every mode, even ones `known_hosts` trusts.
   So does an `@revoked` line in `known_hosts`; written without a port, it applies to the host on every port.
 - **Key rotation.** `UpdateHostKeys = true` adds keys the server proves it holds after login and removes ones it no longer has, so a
-  rotation does not break the next connection. As in `ssh`, it skips hosts with wildcard or `@cert-authority` lines, keys under
-  several names, and the first `AcceptNew` connection; behind a load balancer, use a host certificate instead.
+  rotation does not break the next connection. As in `ssh`, it skips hosts with wildcard or `@cert-authority` lines and the
+  first `AcceptNew` connection, and changes nothing when a key it would remove is also recorded under another name. A key of a type
+  the platform cannot verify (ML-DSA on .NET 8, for example) is left out. Behind a load balancer, use a host certificate instead.
 - **After connecting**, `client.HostKey` is the verified key (`KeyType`, `Fingerprint`, `PublicKey`, and `Certificate` for a host
   certificate). `client.HostKey.GetPublicKey()` gives it as an `SshPublicKey` (see [Use the key after
   connecting](#use-the-key-after-connecting)).

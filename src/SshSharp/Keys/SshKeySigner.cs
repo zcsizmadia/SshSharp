@@ -56,12 +56,12 @@ public abstract class SshKeySigner
     /// </summary>
     public SshPublicKey GetPublicKey() => _publicKey;
 
-    /// <summary>The key type: <c>ssh-ed25519</c>, <c>ecdsa-sha2-nistp256</c> (or 384, 521) or <c>ssh-rsa</c>.</summary>
+    /// <summary>The key type: <c>ssh-ed25519</c>, <c>ecdsa-sha2-nistp256</c> (or 384, 521), <c>ssh-rsa</c>, <c>ssh-mldsa44-ed25519</c> or <c>ssh-mldsa87-p384</c>.</summary>
     public string KeyType { get; }
 
     /// <summary>
     /// The SSH signature algorithms this signer can sign with, most preferred first: <c>ssh-ed25519</c>, the key's own
-    /// <c>ecdsa-sha2-*</c>, or <c>rsa-sha2-512</c> then <c>rsa-sha2-256</c> for RSA (never SHA-1 <c>ssh-rsa</c>). Override to offer
+    /// <c>ecdsa-sha2-*</c>, or <c>rsa-sha2-512</c> then <c>rsa-sha2-256</c> for RSA (never SHA-1 <c>ssh-rsa</c>), or an ML-DSA hybrid's own name. Override to offer
     /// fewer, for a service that signs only with SHA-256, for example. Read once, by <see cref="SshPrivateKey.FromSigner"/>.
     /// </summary>
     public virtual IReadOnlyList<string> SignatureAlgorithms => KeyType switch

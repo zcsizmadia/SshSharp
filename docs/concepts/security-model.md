@@ -68,7 +68,7 @@ flowchart LR
 ## Reporting a vulnerability
 
 See the [security policy](https://github.com/zcsizmadia/SshSharp/blob/main/SECURITY.md). The managed cryptography has had an
-internal constant-time review but not yet an outside one; the [cryptography review](../crypto-review.md) describes what was checked.
+internal constant-time review but no outside one; the [cryptography review](../crypto-review.md) describes what was checked.
 
 ## See also
 

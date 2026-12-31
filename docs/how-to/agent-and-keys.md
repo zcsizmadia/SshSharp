@@ -170,7 +170,7 @@ With a filter, the forwarded agent is read-only and narrowed, whichever agent it
 - Requests to add, remove or lock keys are refused; they never reach a real agent.
 - RSA keys never sign with SHA-1: a request without a SHA-2 flag is refused and never reaches a real agent.
 - A login request on a connection bound to a session must be for that session, and a host-bound one must name its host key.
-- Keys whose type `SshPublicKey` does not read (DSA in a real agent, security-key certificates) are hidden and cannot sign.
+- Keys whose type `SshPublicKey` does not read (DSA and P-384 FIDO keys in a real agent, security-key certificates) are hidden and cannot sign.
 - Anything the filter throws refuses the request (logged at Warning); refused requests are logged at Information with the key's
   fingerprint, at most 8 a minute per connection: the rest go to Debug, with one summary when the minute ends (see
   [Logging](../diagnostics.md#logging)).

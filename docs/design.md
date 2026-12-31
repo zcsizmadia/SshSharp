@@ -10,7 +10,7 @@ The decisions behind SshSharp and the rules the code follows. Work items live in
 | No `netstandard2.0` | The design depends on `Span`/`Memory` in the BCL APIs, Pipelines, `AesGcm`, `TimeProvider`, `SearchValues` and modern ECDH/RSA APIs. .NET Framework and Windows PowerShell 5.1 users stay on SSH.NET. |
 | Protocol | Pure managed C#, no native dependencies |
 | Finite-field DH | `diffie-hellman-group-exchange-sha256`, `diffie-hellman-group16-sha512`, `diffie-hellman-group18-sha512` and `diffie-hellman-group14-sha256` stay in the default key exchanges, last, in OpenSSH's client order: chosen only when a server offers nothing better (no post-quantum hybrid, curve25519 or ECDH), and the fixed groups are kept in FIPS mode as the fallback where the platform has no ML-KEM (group exchange is not: SP 800-56A rev. 3 approves only fixed safe-prime groups). RFC 9142 keeps group 14 as MUST. Group exchange ([#269](https://github.com/zcsizmadia/SshSharp/issues/269)) is the only finite-field method on many embedded and older servers; the server's group is checked before use, with one Miller-Rabin round rather than a full safe-prime proof, which would cost another 0.65 s at 8192 bits on every connection ([threat model](threat-model.md)). The exponent's `BigInteger.ModPow` is not constant-time, an accepted risk for a single-use ephemeral exponent ([crypto review](crypto-review.md), [#99](https://github.com/zcsizmadia/SshSharp/issues/99)). |
-| API style | Async-only for now: `CancellationToken` everywhere, `IAsyncDisposable`, no synchronous network methods and no sync-over-async (parsing local files such as `ssh_config` and `known_hosts` has synchronous helpers too). An SSH.NET-shaped `SshSharp.Compat` package with synchronous wrappers may be revisited once the async API is stable. |
+| API style | Async-only: `CancellationToken` everywhere, `IAsyncDisposable`, no synchronous network methods and no sync-over-async (parsing local files such as `ssh_config` and `known_hosts` has synchronous helpers too). |
 | Public API | Tracked in `PublicAPI.Shipped/Unshipped.txt` (PublicApiAnalyzers), so every public change shows in review; package validation on pack |
 | Test framework | TUnit (Microsoft.Testing.Platform) |
 | Coverage | Target 95%+ line and branch per assembly; reported, **not a CI gate**; reviewed locally with `scripts/coverage.ps1` |
@@ -42,13 +42,13 @@ code generation.
 ## Scope
 
 In: transport, modern algorithms, password/publickey/keyboard-interactive authentication, Kerberos (`gssapi-with-mic`, .NET 10
-only), `ext-info-in-auth@openssh.com`, certificates, agents (OpenSSH's agent and PuTTY's Pageant), agent key management
+and later), `ext-info-in-auth@openssh.com`, certificates, agents (OpenSSH's agent and PuTTY's Pageant), agent key management
 (`AddKeyAsync`, `RemoveKeyAsync`, `RemoveAllKeysAsync`, `LockAsync`, `AddKeysToAgent`), exec/shell/PTY sessions, BREAK
 (`SendBreakAsync`, RFC 4335) and `expect`-style scripting, port forwarding (local, remote, dynamic SOCKS 4/4a/5, remote dynamic,
 remote Unix socket), agent forwarding and destination-constrained agent keys (`restrict-destination-v00@openssh.com`), SCP, SFTP
 with segmented downloads and uploads, ProxyJump, ProxyCommand and HTTP/SOCKS proxies, `known_hosts`, `KnownHostsCommand`,
-revoked host keys (`RevokedHostKeys`: OpenSSH KRLs and key lists), host key scanning, `ssh_config` (including `Match localnetwork`,
-`sessiontype` and `command`, and `RefuseConnection`), config-driven connect, connect over any `Stream`, key generation, SSH
+revoked host keys (`RevokedHostKeys`: OpenSSH KRLs and key lists), host key and algorithm scanning, `ssh_config` (including `Match localnetwork`,
+`sessiontype` and `command`, and `RefuseConnection`), config-driven connect, connect over any `Stream`, key generation, ML-DSA hybrid keys, issuing certificates, compression (`zlib@openssh.com`), SSH
 signatures (SSHSIG), typed exceptions, keep-alive, `ping@openssh.com` (`PingAsync`), client-side channel idle timeouts
 (`ChannelTimeout`), FIPS mode, logging/tracing/metrics following OpenTelemetry's semantic conventions; adapters that expose SFTP as
 `IFileSystem` and `IFileProvider`.
@@ -135,7 +135,7 @@ docs/                      # guides, design notes, the API reference site (DocFX
 - **Managed X25519/Ed25519** (X25519 only before .NET 11, or where the OS lacks it) is the riskiest code: it signs with users' long-term keys. The managed sntrup761 handles the
   post-quantum half of a key exchange. Both are checked against official vectors, reviewed for constant time with a
   dudect-style timing test (`docs/crypto-review.md`), but not independently audited. The BCL is used wherever it
-  provides the primitive on both target frameworks.
+  provides the primitive on the target framework.
 - **`ssh_config` runs commands** (`Match exec`, `ProxyCommand`). Caller inputs are validated, `Match exec` is opt-in, and
   the threat model (`docs/threat-model.md`) records what is trusted.
 - **Name overlap:** an unrelated toy repository, `rzikm/SshSharp`, exists; the NuGet ID `SshSharp` belongs to this project.

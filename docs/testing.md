@@ -39,7 +39,7 @@ Inputs come from the real tools wherever possible:
 
 ## Cryptography
 
-SshSharp uses the .NET libraries for every primitive they provide on both target frameworks. It implements X25519, Ed25519,
+SshSharp uses the .NET libraries for every primitive they provide on every target framework. It implements X25519, Ed25519,
 ChaCha20, Poly1305, AES-CTR and sntrup761 itself (on .NET 11, X25519 comes from the platform where the OS provides it, and
 the managed one is the fallback; the tests run the RFC, OpenSSL and Wycheproof vectors through both). Those implementations are checked against:
 
@@ -250,7 +250,7 @@ that run there. `ubuntu-latest` is Ubuntu 26.04, which has ML-KEM, so the contai
 `mlkem768x25519-sha256` handshake; the servers too old to offer it skip it as not offered, and their lists name it. While a job
 may still land on either image, a listed test that is not in the run is only a notice. One more job (`mlkem (Alpine 3.23)`)
 runs them where they cannot skip. It runs the tests built on the runner in .NET's Alpine 3.23 container, which has OpenSSL 3.5: the unit test classes with ML-KEM and ML-DSA tests, and the handshakes against OpenSSH
-10.0, `mlkem768x25519-sha256` among them. Its lists are empty, and the job also checks that the ML-KEM and ML-DSA cases passed. The hybrid
+10.0, `mlkem768x25519-sha256` among them. Its lists hold only the case for .NET 11's platform X25519, which .NET 10's image cannot run, and the job also checks that the ML-KEM and ML-DSA cases passed. The hybrid
 handshake is only generated where the platform has ML-KEM, so its absence would not show as a skip.
 
 When a job's skips change on purpose, update its list. To regenerate one from a TRX report (the `coverage-<os>` artifact holds

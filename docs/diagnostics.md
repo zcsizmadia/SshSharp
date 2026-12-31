@@ -9,7 +9,7 @@ Everything SshSharp raises for SSH-level problems is an `SshException` with a `R
 | `ConnectFailed` | The TCP connection (or ProxyJump hop, or ProxyCommand) could not be established | `SshException` |
 | `HostKeyRejected` | The host key verifier refused the server's key; `HostKey` has the key | `SshHostKeyException` |
 | `AuthenticationFailed` | No credential was accepted; `AllowedMethods` lists what the server takes, `Attempts` what was tried and why each attempt failed | `SshAuthenticationException` |
-| `KeyExchangeFailed` | No common algorithms, or the key exchange failed | `SshException` |
+| `KeyExchangeFailed` | No common algorithms, or the key exchange failed | `SshException`; `SshPostQuantumRequiredException` when `RequirePostQuantum` refused the server |
 | `ProtocolError` | The server sent something that violates the protocol | `SshProtocolException` |
 | `ConnectionClosed` | The connection was lost or the server disconnected | `SshException` |
 | `ChannelClosed` | A channel was refused or closed (for example the server refused a command or a terminal) | `SshException` |
@@ -17,6 +17,7 @@ Everything SshSharp raises for SSH-level problems is an `SshException` with a `R
 | `AgentFailed` | The SSH agent could not be reached or refused a request | `SshException` |
 | `TransferFailed` | An SCP transfer failed on the server's side (a missing file, no permission; the message has the server's words), or an SCP or SFTP directory download met a name it will not write (`..`, a path separator, a device name) | `SshException` |
 | `SftpFailed` | An SFTP request failed; `Status` has the server's status code (`NoSuchFile`, `PermissionDenied`, ...) and `Path` the path | `SftpException` |
+| `CommandFailed` | `SshCommandResult.EnsureSuccess()` found that the command did not succeed | `SshCommandException` |
 | `Unknown` | Not otherwise classified | `SshException` |
 
 ```csharp

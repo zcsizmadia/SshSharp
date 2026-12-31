@@ -144,8 +144,9 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   server without a hybrid still gets a classic method (logged, and shown by `IsPostQuantum`), so recorded traffic to it could be
   decrypted by a future quantum computer. `RequirePostQuantum` (opt-in) offers only the hybrids: such a server fails the key
   exchange before the user name or any credential is sent, at every rekeying too (a server cannot fall back later), and on every
-  jump host or ProxyJump host, whose key exchange carries the destination's traffic. It covers the key exchange only: host key and
-  user signatures stay classic, so a quantum computer at connection time could still impersonate a server or a user.
+  jump host or ProxyJump host, whose key exchange carries the destination's traffic. It covers the key exchange only, not the
+  signatures: unless the host key and the user's key are ML-DSA hybrids (see below), a quantum computer at connection time could still
+  impersonate a server or a user.
 - **Server-chosen Diffie-Hellman groups (`diffie-hellman-group-exchange-sha256`):** the server picks the prime and generator.
   They are covered by the exchange hash the server signs, so a man in the middle cannot substitute a weak group; only the server
   can, and a malicious server holds the session keys anyway. The checks guard against a server with a broken or weak group,
@@ -595,7 +596,7 @@ connection, but not read or change it: each host's key is verified end to end, b
   Both new modes refuse a path before anything is sent, with `ArgumentException`. Their checks keep a path to one word, but do not
   confine it: a path can still name any file the account can reach. They are meant for paths the application controls;
   applications pass other paths to SFTP, which runs no shell.
-- Total size, file count and directory depth are not limited: a server can fill the target's disk.
+- Total size and file count are not limited: a server can fill the target's disk.
 
 ### Secrets in memory and logs
 

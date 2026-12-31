@@ -53,7 +53,10 @@ public sealed partial class SshClient : IAsyncDisposable
     /// <summary>The keys the server accepted during authentication (a success, or a partial success on the way), for AddKeysToAgent.</summary>
     internal IReadOnlyList<SshPrivateKey> AcceptedKeys { get; private set; } = [];
 
-    /// <summary>The server's identification string, for example <c>SSH-2.0-OpenSSH_9.9</c>.</summary>
+    /// <summary>
+    /// The server's identification string, for example <c>SSH-2.0-OpenSSH_9.9</c>. A comment after the version is whatever the server
+    /// sent: strip control characters before showing it in a terminal or logging it.
+    /// </summary>
     public string ServerIdentification { get; }
 
     /// <summary>The host key the server proved possession of.</summary>
@@ -800,7 +803,7 @@ public sealed partial class SshClient : IAsyncDisposable
         SshLog.Connected(logger, algorithms.Kex, algorithms.CipherClientToServer, hostKey.KeyType, hostKey.Fingerprint);
         if (!postQuantum)
         {
-            // Like OpenSSH 10.1's WarnWeakCrypto, but at Information level: common servers (OpenSSH before 9.9) cannot do better yet.
+            // Like OpenSSH 10.1's WarnWeakCrypto, but at Information level: some servers (OpenSSH before 8.5) cannot do better.
             SshLog.KeyExchangeNotPostQuantum(logger, algorithms.Kex);
         }
 

@@ -45,8 +45,8 @@ Costs and limits:
 
 - **Memory:** each channel may hold up to its window of data your code has not read yet.
 - **Uploads** are limited by the window the server grants, which only the server can raise (OpenSSH's sshd uses 2 MiB).
-- `ConfigureSocket` applies only to a direct connection made by `ConnectAsync(host, port, options)`: not through a `Proxy`, over a
-  stream you opened, or by `ssh_config` alias.
+- `ConfigureSocket` applies only to a direct connection made by `ConnectAsync(host, port, options)`: not through a `Proxy` or over a
+  stream you opened. By `ssh_config` alias, set `SshConfigConnectOptions.ConfigureSocket`.
 
 [Tune and inspect a connection](tune-and-inspect-connections.md#move-more-data-per-round-trip-on-long-links) has the details.
 

@@ -83,7 +83,7 @@ No `ssh_config`? Pass the host, the credentials and a host key policy in [`SshCl
   </div></div></div>
   <div class="col"><div class="card h-100"><div class="card-body">
     <h5 class="card-title">Modern cryptography</h5>
-    <p class="card-text">Post-quantum hybrid key exchange, ChaCha20-Poly1305 and AES-GCM, strict key exchange always on, a FIPS
+    <p class="card-text">Post-quantum key exchange and ML-DSA hybrid keys, ChaCha20-Poly1305 and AES-GCM, strict key exchange always on, a FIPS
     mode, and OpenSSH's delayed compression. Typed algorithm lists in code. No legacy algorithms.</p>
     <a href="reference/algorithms.md" class="card-link">Algorithms</a>
   </div></div></div>
@@ -129,5 +129,5 @@ All four are released together with the same version, target .NET 8, .NET 10 and
 
 > [!NOTE]
 > SshSharp 1.x follows semantic versioning: breaking changes wait for a major version. The managed cryptography has had an
-> internal constant-time review but not yet an outside one; see the [cryptography review](crypto-review.md) and the
+> internal constant-time review but no outside one; see the [cryptography review](crypto-review.md) and the
 > [security policy](https://github.com/zcsizmadia/SshSharp/blob/main/SECURITY.md).
