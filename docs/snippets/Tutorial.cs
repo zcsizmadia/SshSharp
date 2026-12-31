@@ -46,17 +46,13 @@ internal static class Tutorial
     public static SshHostKeyVerifier Step2()
     {
         // <step2>
-        var verifier = new KnownHostsVerifier([Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh", "known_hosts")])
+        var verifier = KnownHostsVerifier.ForCurrentUser(StrictHostKeyChecking.Ask, (prompt, ct) =>
         {
-            Policy = StrictHostKeyChecking.Ask,
-            AskHostKey = (prompt, ct) =>
-            {
-                Console.WriteLine($"The authenticity of host '{prompt.Context.Host}' can't be established.");
-                Console.WriteLine($"{prompt.Context.HostKey.KeyType} key fingerprint is {prompt.Context.HostKey.Fingerprint}.");
-                Console.Write("Are you sure you want to continue connecting (yes/no)? ");
-                return ValueTask.FromResult(Console.ReadLine()?.Trim() == "yes");   // accepted keys are added to known_hosts
-            },
-        };
+            Console.WriteLine($"The authenticity of host '{prompt.Context.Host}' can't be established.");
+            Console.WriteLine($"{prompt.Context.HostKey.KeyType} key fingerprint is {prompt.Context.HostKey.Fingerprint}.");
+            Console.Write("Are you sure you want to continue connecting (yes/no)? ");
+            return ValueTask.FromResult(Console.ReadLine()?.Trim() == "yes");   // accepted keys are added to known_hosts
+        });
         // </step2>
         return verifier;
     }

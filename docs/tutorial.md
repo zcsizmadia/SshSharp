@@ -31,9 +31,9 @@ refused with an `SshHostKeyException`: the program will not talk to a server it 
 
 ## 3. Ask about unknown hosts
 
-`ssh` asks whether to trust a host it has not seen. `KnownHostsVerifier` does the same with the `Ask` policy and an `AskHostKey`
-callback; a key you accept is added to `known_hosts`, so the next run does not ask. Use this verifier in place of
-`KnownHostsVerifier.ForCurrentUser(...)` from step 2:
+`ssh` asks whether to trust a host it has not seen. `KnownHostsVerifier` does the same with the `Ask` policy and a
+callback <span class="badge text-bg-primary">1.5</span>; a key you accept is added to `known_hosts`, so the next run does not ask. Use this verifier in place of
+the one from step 2:
 
 [!code-csharp[](snippets/Tutorial.cs#step2)]
 

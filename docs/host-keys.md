@@ -36,6 +36,11 @@ entries accept host certificates signed by that authority for the host (one that
 [as in `ssh`](#host-certificates-that-cannot-be-used)). The `known_hosts` format is fully supported:
 hashed hosts, `[host]:port`, wildcards and negation.
 
+`Ask` needs an `AskHostKey` callback. Set it on a verifier for files you name, as here, or pass it to
+`KnownHostsVerifier.ForCurrentUser(StrictHostKeyChecking.Ask, askHostKey)` <span class="badge text-bg-primary">1.5</span> for the user's own `known_hosts`
+([example](how-to/verify-host-keys.md#known_hosts-asking-about-new-hosts)). `ForCurrentUser()` without a callback rejects unknown
+hosts.
+
 ```csharp
 var verifier = new KnownHostsVerifier([knownHostsPath])
 {

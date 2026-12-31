@@ -9,6 +9,7 @@ common policies and how to choose.
 | Situation | Verifier |
 |---|---|
 | Hosts are in the user's `known_hosts` (interactive tools, admin scripts) | `KnownHostsVerifier.ForCurrentUser(StrictHostKeyChecking.Yes)` |
+| The same, and a person can confirm new hosts | `KnownHostsVerifier.ForCurrentUser(StrictHostKeyChecking.Ask, askHostKey)` |
 | A service with its own trust store, learning hosts on first contact | `new KnownHostsVerifier([path]) { Policy = AcceptNew }` |
 | A few fixed servers whose fingerprints you know | `SshHostKeyVerifier.Pinned(...)` with fingerprints |
 | A few fixed servers whose `.pub` files you have | `SshHostKeyVerifier.Pinned(...)` with `SshPublicKey`s |
@@ -20,6 +21,14 @@ common policies and how to choose.
 ## `known_hosts`, strictly
 
 [!code-csharp[](../snippets/HostKeys.cs#strict)]
+
+## `known_hosts`, asking about new hosts
+
+Pass a callback to be asked about an unknown key, as `ssh` asks <span class="badge text-bg-primary">1.5</span>. A changed key is rejected without asking.
+
+[!code-csharp[](../snippets/HostKeys.cs#ask)]
+
+`Ask` is the default policy, but it needs the callback: `ForCurrentUser()` without one rejects unknown hosts, as `Yes` does.
 
 ## A trust store of your own
 
