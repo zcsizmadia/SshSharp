@@ -164,7 +164,7 @@ public sealed class KnownHostsVerifier : SshHostKeyVerifier
     /// certificate are not used. As ssh, nothing changes when the connection's key was not already in a user file (a global file,
     /// <c>KnownHostsCommand</c>, or <see cref="StrictHostKeyChecking.AcceptNew"/> on first contact), when a wildcard,
     /// <c>@cert-authority</c> or <c>@revoked</c> line or one naming more than <c>host,address</c> applies to the host, or when a key
-    /// involved is also recorded under another name.
+    /// to remove is also recorded under another name.
     /// Default false (<c>UpdateHostKeys yes</c> in ssh_config turns it on through <see cref="FromConfig(SshHostConfig)"/>; see
     /// <see cref="ConfirmHostKeyUpdate"/> for <c>ask</c>).
     /// </summary>
@@ -266,13 +266,7 @@ public sealed class KnownHostsVerifier : SshHostKeyVerifier
             {
                 if (!entry.Matches(name, port))
                 {
-                    // The same key under another name or address: changing this host's lines would make the names disagree.
-                    if (announced.Any(key => Same(entry, key)))
-                    {
-                        return ("an announced key is also recorded under another name", []);
-                    }
-
-                    continue;
+                    continue; // an announced key recorded under another name too is no reason not to learn this host's keys (OpenSSH 10.7)
                 }
 
                 // Lines ssh never writes, which may stand for other hosts too: the user wrote them, so they are not edited.
@@ -281,7 +275,7 @@ public sealed class KnownHostsVerifier : SshHostKeyVerifier
                     return ("a @cert-authority or @revoked line applies to the host", []);
                 }
 
-                if (IsComplexHostSpec(entry))
+                if (IsComplexHostSpec(entry, name, port))
                 {
                     return ("a wildcard line, or a line naming more than a host and its address, applies to the host", []);
                 }
@@ -302,9 +296,33 @@ public sealed class KnownHostsVerifier : SshHostKeyVerifier
         return (null, stale);
     }
 
-    /// <summary>A wildcard, or more host names than ssh writes (<c>host[,address]</c>); as OpenSSH's <c>hostspec_is_complex</c>.</summary>
-    private static bool IsComplexHostSpec(KnownHostsEntry entry) =>
-        !entry.IsHashed && (entry.HostPatterns.AsSpan().IndexOfAny('*', '?') >= 0 || entry.HostPatterns.AsSpan().Count(',') > 1);
+    /// <summary>
+    /// A wildcard, or a list other than the one ssh writes: this host's name followed by an address (as OpenSSH 10.7's
+    /// <c>hostspec_is_complex</c>). Two names on a line may be two hosts, and an update for one would leave the other behind.
+    /// </summary>
+    private static bool IsComplexHostSpec(KnownHostsEntry entry, string name, int port)
+    {
+        if (entry.IsHashed)
+        {
+            return false;
+        }
+
+        if (entry.HostPatterns.AsSpan().IndexOfAny('*', '?') >= 0)
+        {
+            return true;
+        }
+
+        return entry.HostPatterns.Split(',') switch
+        {
+            [_] => false,
+            [var first, var second] => !first.Equals(KnownHostsEntry.FormatHost(name, port), StringComparison.OrdinalIgnoreCase) || IsAddress(first) || !IsAddress(second),
+            _ => true,
+        };
+    }
+
+    /// <summary>Whether a known_hosts host is an IP address, also in the <c>[address]:port</c> form.</summary>
+    private static bool IsAddress(string host) =>
+        System.Net.IPAddress.TryParse(host.StartsWith('[') && host.IndexOf(']', StringComparison.Ordinal) is var end and > 0 ? host[1..end] : host, out _);
 
     /// <summary>Appends keys the server has proven it holds, then removes the ones it no longer announces.</summary>
     internal async ValueTask ApplyHostKeyUpdateAsync(string name, int port, IReadOnlyList<byte[]> added, IReadOnlyList<byte[]> removed, CancellationToken cancellationToken)

@@ -182,8 +182,8 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   before it started: not a key from a global file or `KnownHostsCommand`, not a changed key let through by
   `StrictHostKeyChecking no` (which proves nothing, and must not get the real keys removed as stale), and not a key `AcceptNew`
   recorded on this connection (trusted on first use, which must not also teach or remove other keys). Like `ssh`, the update is
-  cancelled whenever a line for the host is a wildcard, names more than `host,address`, or is `@cert-authority` or `@revoked`, and
-  whenever a key the server announces, or one the update would remove, is also recorded under another name. Only plain host lines
+  cancelled whenever a line for the host is a wildcard, lists anything but this host's name and an address, or is `@cert-authority`
+  or `@revoked`, and whenever a key it would remove is also recorded under another name. Only plain host lines
   in the first user file are
   ever changed. A server announces its keys (`hostkeys-00@openssh.com`) once per connection, so the client acts on the first
   announcement only, and a second one fails the connection with a protocol error, as in OpenSSH: a server cannot start update

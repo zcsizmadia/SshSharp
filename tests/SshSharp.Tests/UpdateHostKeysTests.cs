@@ -563,18 +563,19 @@ public sealed class UpdateHostKeysTests : IDisposable
     }
 
     [Test]
-    public async Task AnAnnouncedKeyRecordedUnderAnotherName_SkipsTheUpdate()
+    public async Task AnAnnouncedKeyRecordedUnderAnotherName_DoesNotStopTheUpdate()
     {
-        // ssh: "host key found matching a different name/address, skipping UserKnownHostsFile update" (other_name_seen).
+        // OpenSSH 10.7 learns new keys also for a host known under two names (#550); up to 10.6 it left known_hosts alone.
         var current = FakeHostKey.Ed25519();
         var retired = FakeHostKey.Ecdsa(256);
-        var original = Line(current) + Line(retired) + LineFor("alias.example.com", current);
-        File.WriteAllText(KnownHosts, original);
-        await using var server = new FakeSessionServer(new FakeServerOptions { HostKey = current }) { AnnouncedHostKeys = [current] };
+        var added = FakeHostKey.Ecdsa(384);
+        var alias = LineFor("alias.example.com", current);
+        File.WriteAllText(KnownHosts, Line(current) + Line(retired) + alias);
+        await using var server = new FakeSessionServer(new FakeServerOptions { HostKey = current }) { AnnouncedHostKeys = [current, added] };
         await using var client = await ConnectAsync(server, StrictHostKeyChecking.Yes);
-        await SettleAsync(client);
 
-        await Assert.That(File.ReadAllText(KnownHosts)).IsEqualTo(original);
+        string[] expected = [Line(current).TrimEnd(), alias.TrimEnd(), Line(added).TrimEnd()];
+        await Assert.That(await WaitForLinesAsync(l => l.SequenceEqual(expected))).IsEquivalentTo(expected);
     }
 
     [Test]
@@ -689,9 +690,8 @@ public sealed class UpdateHostKeysTests : IDisposable
             return skip;
         }
 
-        // One of the announced keys (not the one in use) under another name.
-        await Assert.That(await SkipAsync(Line(current) + LineFor("alias.example.com", announced)))
-            .IsEqualTo("an announced key is also recorded under another name");
+        // One of the announced keys under another name is not a reason (#550).
+        await Assert.That(await SkipAsync(Line(current) + LineFor("alias.example.com", announced))).IsNull();
         await Assert.That(await SkipAsync(Line(current) + LineFor($"@cert-authority {Host}", retired)))
             .IsEqualTo("a @cert-authority or @revoked line applies to the host");
         const string Complex = "a wildcard line, or a line naming more than a host and its address, applies to the host";
@@ -699,9 +699,29 @@ public sealed class UpdateHostKeysTests : IDisposable
         await Assert.That(await SkipAsync(Line(current) + LineFor("rotating.example.co?", retired))).IsEqualTo(Complex);
         await Assert.That(await SkipAsync(Line(current) + LineFor($"{Host},192.0.2.10,alias.example.com", retired))).IsEqualTo(Complex);
 
+        // Two entries are ssh's own only as this host's name and then an address.
+        await Assert.That(await SkipAsync(Line(current) + LineFor($"{Host},alias.example.com", retired))).IsEqualTo(Complex);
+        await Assert.That(await SkipAsync(Line(current) + LineFor($"192.0.2.10,{Host}", retired))).IsEqualTo(Complex);
+
         // The key to remove is also recorded under another name, in one user file of two.
         await Assert.That(await SkipAsync(Line(current) + Line(retired) + LineFor("alias.example.com", retired)))
             .IsEqualTo("a key to remove is also recorded under another name");
+    }
+
+    [Test]
+    public async Task TheCheck_ReadsHostAndAddressLines_AlsoWithAPort_AndNotForAnAddress()
+    {
+        var current = FakeHostKey.Ed25519();
+        var retired = FakeHostKey.Ecdsa(256);
+
+        File.WriteAllText(KnownHosts, LineFor($"[{Host}]:2222", current) + LineFor($"[{Host}]:2222,[2001:db8::1]:2222", retired));
+        var (skip, stale) = await TwoFiles().CheckHostKeyUpdateAsync(Host, 2222, current.Blob, [current.Blob], Timeout());
+        await Assert.That(skip).IsNull();
+        await Assert.That(stale.Single().SequenceEqual(retired.Blob)).IsTrue();
+
+        // Connected by address: ssh writes one entry then, so two are the user's.
+        File.WriteAllText(KnownHosts, LineFor("192.0.2.10", current) + LineFor("192.0.2.10,192.0.2.11", retired));
+        await Assert.That((await TwoFiles().CheckHostKeyUpdateAsync("192.0.2.10", 22, current.Blob, [current.Blob], Timeout())).Skip).IsNotNull();
     }
 
     [Test]

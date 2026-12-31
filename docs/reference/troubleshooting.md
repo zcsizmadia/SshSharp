@@ -138,8 +138,8 @@ before removing the old line (`ssh-keygen -R host`). `UpdateHostKeys` avoids thi
 ### `UpdateHostKeys` changes nothing
 
 As `ssh`, it leaves `known_hosts` alone after a first connection with `AcceptNew`, for a key trusted through a global file, and
-when a wildcard, `@cert-authority` or `@revoked` line applies to the host or a key is also recorded under another name. The Debug
-log says which ("Host key update skipped: ..."); see [Host keys](../host-keys.md#known_hosts) for the full list. On a
+when a wildcard, `@cert-authority` or `@revoked` line applies to the host, a line lists two names, or a key to remove is also
+recorded under another name. The Debug log says which ("Host key update skipped: ..."); see [Host keys](../host-keys.md#known_hosts) for the full list. On a
 load-balanced name, it can remove the other backends' keys: use a host certificate there.
 
 ### `HostKeyRejected`: "The host certificate ... could not be used either"
