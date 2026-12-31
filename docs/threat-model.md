@@ -417,6 +417,9 @@ A few limits keep these from getting around what the library enforces elsewhere:
   a random key made for it, and compares each attempt's digests in constant time (both fields, without stopping at the first that
   differs), so response timing reveals nothing about the expected values or their lengths. Failed attempts are logged without the
   client's address and are not rate limited: the password must be long and random.
+- A connection that cannot be accepted does not stop a listener: whoever can connect could otherwise end the forwarding, since on
+  Windows accepting a connection its client has already reset fails. The failure is logged (event id 64) and the listener goes on; after
+  an error of this machine's, such as no file descriptors left, it waits 100 ms before it tries again.
 - Remote forwarding to a handler opens no listener on this machine: its connections reach the application's code only through
   the SSH connection (see [Channels the server opens](#channels-the-server-opens) for what that code must expect).
 

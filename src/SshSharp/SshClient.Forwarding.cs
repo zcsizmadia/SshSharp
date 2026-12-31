@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.Extensions.Logging;
 using SshSharp.Config;
 using SshSharp.Protocol;
 
@@ -72,7 +73,7 @@ public sealed partial class SshClient
         ThrowIfConnectionFailed();
         ThrowIfForwardingDisabled();
         var listener = LocalListener.Start(localEndPoint, (socket, ct) => OpenForwardedAsync(socket, remoteHost, remotePort, ct),
-            ForwardedConnectionMeasurement.Local, _connection.Closed);
+            ForwardedConnectionMeasurement.Local, LogAcceptFailure, _connection.Closed);
         var bound = listener.LocalEndPoint.ToString();
         SshLog.ForwardingStarted(_logger, bound, remotePort);
         return Task.FromResult(new SshLocalPortForwarder(listener, remoteHost, remotePort));
@@ -95,7 +96,7 @@ public sealed partial class SshClient
         ThrowIfConnectionFailed();
         ThrowIfForwardingDisabled();
         var listener = LocalListener.Start(localEndPoint, (_, ct) => OpenForwardedSocketAsync(remoteSocketPath, ct),
-            ForwardedConnectionMeasurement.Local, _connection.Closed);
+            ForwardedConnectionMeasurement.Local, LogAcceptFailure, _connection.Closed);
         var bound = listener.LocalEndPoint.ToString();
         SshLog.ForwardingToSocketStarted(_logger, bound);
         return Task.FromResult(new SshLocalPortForwarder(listener, remoteSocketPath));
@@ -182,7 +183,7 @@ public sealed partial class SshClient
             remoteSocketPath is null
                 ? (socket, ct) => OpenForwardedAsync(socket, remoteHost!, remotePort, ct)
                 : (_, ct) => OpenForwardedSocketAsync(remoteSocketPath, ct),
-            ForwardedConnectionMeasurement.Local, _connection.Closed);
+            ForwardedConnectionMeasurement.Local, LogAcceptFailure, _connection.Closed);
         SshLog.LocalSocketForwardingStarted(_logger, remotePort);
         return Task.FromResult(new SshLocalSocketForwarder(listener, remoteHost, remotePort, remoteSocketPath));
     }
@@ -238,11 +239,18 @@ public sealed partial class SshClient
         ThrowIfConnectionFailed();
         ThrowIfForwardingDisabled();
         var listener = LocalListener.Start(localEndPoint, (socket, ct) => OpenSocksAsync(socket, required, ct),
-            ForwardedConnectionMeasurement.Dynamic, _connection.Closed);
+            ForwardedConnectionMeasurement.Dynamic, LogAcceptFailure, _connection.Closed);
         var bound = listener.LocalEndPoint.ToString();
         SshLog.ForwardingStarted(_logger, bound, 0);
         return Task.FromResult(new SshDynamicPortForwarder(listener));
     }
+
+    /// <summary>
+    /// A connection to a forwarded port that could not be accepted; the forwarder goes on. Debug when the client reset it, which is
+    /// harmless and whose number the client decides; otherwise a Warning, since something is wrong on this machine.
+    /// </summary>
+    private void LogAcceptFailure(SocketError error) =>
+        SshLog.ForwardingAcceptFailed(_logger, LocalListener.IsClientsDoing(error) ? LogLevel.Debug : _connection.PeerLog.Admit(LogLevel.Warning), error);
 
     /// <summary>
     /// A forwarder started on a connection that has already failed would listen on nothing: its accept loop stops at once, and the caller
