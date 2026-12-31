@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Time.Testing;
@@ -226,6 +227,84 @@ public sealed class SftpStalledServerTests : IDisposable
         await Assert.That(upload.IsCompleted).IsTrue().Because("the cleanup's waits are bounded (5 s each without OperationTimeout)");
         var error = await Assert.That(async () => await upload).Throws<OperationCanceledException>();
         await Assert.That(error!.Data[SftpClient.UploadCleanupIncompleteKey] is true).IsTrue();
+    }
+
+    [Test]
+    public async Task ASessionEndedByTheOperationTimeout_LeavesNoUnobservedException_OnRequestsWhoseSendFailed()
+    {
+        // Many writes wait for the window when the timeout ends the session. Each fails in its send, so nobody reads its reply, which the
+        // session's end completes with the same error.
+        var unobserved = await UnobservedAsync(async timeout =>
+        {
+            await using var rig = await Rig.StartAsync(f => f.StopReading = packet => FakeSftpServer.WriteOffset(packet) == 64 * 1024);
+            rig.Sftp.OperationTimeout = timeout;
+            using var source = new MemoryStream(RandomNumberGenerator.GetBytes(4 * 1024 * 1024));
+            var upload = rig.Sftp.UploadAsync(source, "big.bin", cancellationToken: Timeout());
+            await rig.StoppedAsync();
+            await rig.AdvanceUntilDoneAsync(upload);
+            await Assert.That(async () => await upload).Throws<SshException>();
+        }, TimeSpan.FromSeconds(10.25));
+
+        await Assert.That(unobserved).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task ASessionEndedByTheOperationTimeout_LeavesNoUnobservedException_OnACancelledOpen()
+    {
+        // A cancelled open still waits for its reply in the background, to close the handle it brings. The session ends instead.
+        var unobserved = await UnobservedAsync(async timeout =>
+        {
+            await using var rig = await Rig.StartAsync(f => f.Hold = f.StopReading = packet => packet[0] == 3); // SSH_FXP_OPEN
+            rig.Sftp.OperationTimeout = timeout;
+            using var cancel = new CancellationTokenSource();
+            var open = rig.Sftp.OpenReadAsync("held", cancel.Token);
+            await rig.StoppedAsync();
+            await cancel.CancelAsync();
+            await Assert.That(async () => await open).Throws<OperationCanceledException>();
+
+            // A request that cannot be sent ends the session.
+            var stuck = rig.Sftp.GetAttributesAsync(new string('a', 600_000), cancellationToken: Timeout());
+            await rig.AdvanceUntilDoneAsync(stuck);
+            await Assert.That(async () => await stuck).Throws<SshException>();
+        }, TimeSpan.FromSeconds(10.75));
+
+        await Assert.That(unobserved).IsEqualTo(0);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="scenario"/> and counts the unobserved exceptions it leaves. The event is the whole process's, and other tests
+    /// run meanwhile: only errors that name <paramref name="timeout"/> count, so it must be one no other test uses.
+    /// </summary>
+    private static async Task<int> UnobservedAsync(Func<TimeSpan, Task> scenario, TimeSpan timeout)
+    {
+        var named = $"OperationTimeout ({timeout.TotalSeconds.ToString(CultureInfo.InvariantCulture)} s)";
+        var count = 0;
+        void OnUnobserved(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            if (e.Exception.ToString().Contains(named, StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref count);
+            }
+        }
+
+        TaskScheduler.UnobservedTaskException += OnUnobserved;
+        try
+        {
+            await scenario(timeout);
+            for (var i = 0; i < 5; i++)
+            {
+                // The event is raised when a faulted task nobody looked at is finalized.
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                await Task.Delay(20);
+            }
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= OnUnobserved;
+        }
+
+        return Volatile.Read(ref count);
     }
 
     // ---- what a failed sequential upload leaves ----
