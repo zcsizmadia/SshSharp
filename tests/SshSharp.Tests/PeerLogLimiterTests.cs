@@ -168,6 +168,9 @@ public class PeerLogLimiterTests
 
         // The window ends on the connection's clock, and the summary follows. Every message is still answered.
         time.Advance(PeerLogLimiter.Window);
+        // The client reads the clock as it sends its last answers, and FakeTimeProvider runs the timers that are due on whichever thread is
+        // in it at the time: Advance can return before the summary has been written.
+        await WaitUntilAsync(() => logger.Entries.Any(e => e.EventId == SummaryEvent));
         var summary = logger.Entries.Single(e => e.EventId == SummaryEvent);
         await Assert.That(summary.Level).IsEqualTo(LogLevel.Warning);
         await Assert.That(summary.Message).StartsWith("92 more entries");
@@ -200,6 +203,7 @@ public class PeerLogLimiterTests
         await Assert.That(refused.Count(e => e.Level == LogLevel.Debug)).IsEqualTo(100 - PeerLogLimiter.Burst);
 
         time.Advance(PeerLogLimiter.Window);
+        await WaitUntilAsync(() => logger.Entries.Any(e => e.EventId == SummaryEvent)); // see the test above
         await Assert.That(logger.Entries.Single(e => e.EventId == SummaryEvent).Message).StartsWith("92 more entries");
     }
 
