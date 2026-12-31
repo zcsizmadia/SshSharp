@@ -37,6 +37,15 @@ public class TransportInteropTests
             yield return (SshAlgorithms.MlKem768X25519Sha256, ciphers[0], hostKeys[0]);
         }
 
+        // The hybrids with NIST curves, which FIPS mode prefers. Of the test servers only AsyncSSH has them. From .NET 10 on they are asked
+        // for even where the platform has no ML-KEM, and fail there: a runner that lost it must not drop the only check of these against
+        // another implementation without anyone noticing.
+        if (RealServer.Software == "AsyncSSH" && Environment.Version.Major >= 10)
+        {
+            yield return (SshAlgorithms.MlKem768Nistp256Sha256, ciphers[0], hostKeys[0]);
+            yield return (SshAlgorithms.MlKem1024Nistp384Sha384, ciphers[0], hostKeys[0]);
+        }
+
         // sntrup761 everywhere: under its RFC name (OpenSSH 9.9+) and its original one (OpenSSH 8.5+); Dropbear 2022.83+ has the latter.
         yield return (SshAlgorithms.Sntrup761X25519Sha512, ciphers[0], hostKeys[0]);
         yield return (SshAlgorithms.Sntrup761X25519Sha512OpenSsh, ciphers[0], hostKeys[0]);

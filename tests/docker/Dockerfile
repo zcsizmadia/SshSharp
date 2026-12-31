@@ -7,8 +7,8 @@ ARG SERVER=openssh
 ENV SSH_SERVER=${SERVER}
 # The scp program too, for the SCP interop tests. Dropbear runs an external sftp-server for the sftp subsystem, at the path it was
 # built with (/usr/libexec/sftp-server); Alpine's OpenSSH package installs one in /usr/lib/ssh. AsyncSSH is a pinned release from
-# PyPI, on Alpine's Python and cryptography; su-exec runs it as the test account, and the scp program lets the SCP tests find it
-# (AsyncSSH serves scp commands itself). MINA SSHD is a pinned release from Maven Central, each jar checked against its SHA-256,
+# PyPI, with the pinned cryptography it takes ML-KEM from, on Alpine's Python; su-exec runs it as the test account, and the scp
+# program lets the SCP tests find it (AsyncSSH serves scp commands itself). MINA SSHD is a pinned release from Maven Central, each jar checked against its SHA-256,
 # run from source by Alpine's JDK (MINA serves scp commands itself too). Erlang/OTP is Alpine's erlang28 package, with ssh-keygen
 # for its host keys. openssh-source is a pinned OpenSSH release built from its source tarball (its SHA-256 is in the release notes), for
 # what Alpine's packages do not have yet: 10.7's ML-DSA hybrid keys.
@@ -16,8 +16,8 @@ RUN if [ "$SERVER" = "dropbear" ]; then \
       apk add --no-cache dropbear dropbear-scp openssh-sftp-server \
       && mkdir -p /usr/libexec && ln -sf /usr/lib/ssh/sftp-server /usr/libexec/sftp-server; \
     elif [ "$SERVER" = "asyncssh" ]; then \
-      apk add --no-cache python3 py3-pip py3-cryptography su-exec openssh-client \
-      && pip install --no-cache-dir --break-system-packages asyncssh==2.21.0; \
+      apk add --no-cache python3 py3-pip su-exec openssh-client \
+      && pip install --no-cache-dir --break-system-packages asyncssh==2.26.0 cryptography==51.0.1; \
     elif [ "$SERVER" = "erlang" ]; then \
       apk add --no-cache erlang28 openssh-keygen su-exec; \
     elif [ "$SERVER" = "mina" ]; then \
