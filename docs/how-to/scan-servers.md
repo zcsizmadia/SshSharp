@@ -83,6 +83,8 @@ They decide what is negotiated. `Offered` is what the server sent, whatever the 
   they accept is not in these lists.
 - **The markers are in the list.** `Offered.KeyExchange` is as the server sent it, so it can hold `ext-info-s` and
   `kex-strict-s-v00@openssh.com`, which are not key exchange methods.
+- **The version line is the server's text.** A comment after the version can hold anything, terminal escapes included: strip control
+  characters before you show or log `ServerIdentification`.
 - **The names come from the server.** They are printable ASCII without spaces or commas, but may be anything. Encode them as you
   would any input before you put them in HTML or a query.
 - **Servers log it, and may count it.** Each scan is a connection without a login. OpenSSH 9.8 and later can shut out an address that

@@ -204,8 +204,7 @@ internal sealed class AlgorithmPreferences
     /// <summary>
     /// A <c>CASignatureAlgorithms</c> list applied to SshSharp's set, then cut back to it: the list can only narrow the set, so SHA-1
     /// <c>ssh-rsa</c> and the <c>sk-*</c> algorithms, which a <c>+</c> list adds back in ssh, stay refused (dropped, as names SshSharp
-    /// does not implement are from the other lists). FIPS mode does not restrict it: FIPS mode governs what is negotiated, and an
-    /// authority's signature is checked after that, as before the list existed.
+    /// does not implement are from the other lists). The caller narrows it further in FIPS mode.
     /// </summary>
     private static IReadOnlyList<string> ResolveCASignatures(SshAlgorithmList list) =>
         [.. list.Apply(SshAlgorithms.CASignatures, Known(AlgorithmKind.CASignature)).Where(n => IsImplemented(n, AlgorithmKind.CASignature))];

@@ -29,6 +29,7 @@ authentication, and what is left out. For what each `ssh_config` option does, di
 | `ssh-keyscan`, and `-O json` for the algorithms a server offers | Same (`-O json` since 1.5) | `SshClient.ScanHostKeysAsync` and `ScanServerAsync`, a typed result instead of JSON ([Scan a server's algorithms](../how-to/scan-servers.md)) |
 | `CheckHostIP` | Not supported | Parsed, with no effect |
 | `VerifyHostKeyDNS` (SSHFP records) | Differs | Decided against ([Design notes](../design.md)) |
+| Default order of host key algorithms | Differs | Ed25519 stays before P-384 and P-521, and the ML-DSA hybrids come last, so a client that pinned a fingerprint is not shown another key ([Algorithms](algorithms.md#host-keys)) |
 
 ## Key exchange and transport
 
@@ -40,6 +41,7 @@ authentication, and what is left out. For what each `ssh_config` option does, di
 | `ping@openssh.com` and `keepalive@openssh.com` | Same | `SshClient.PingAsync`, keep-alive |
 | Delayed compression (`zlib@openssh.com`) | Same | Off by default, as in `ssh` |
 | SHA-1, CBC, 3DES, `ssh-dss`, the SHA-1 key exchanges, plain `zlib` | Differs | Left out by design ([Algorithms](algorithms.md)) |
+| Default order of key exchange methods, signature algorithms and identity files | Same (1.5) | As OpenSSH 10.7: P-384 and P-521 before Curve25519, `id_rsa` last. The ML-KEM hybrids with NIST curves, which `ssh` lacks, follow `mlkem768x25519-sha256` |
 
 ## Authentication and agents
 
@@ -47,9 +49,11 @@ authentication, and what is left out. For what each `ssh_config` option does, di
 |---|---|---|
 | Host-bound authentication (`publickey-hostbound-v00@openssh.com`) and agent session binding (`session-bind@openssh.com`) | Same | Automatic |
 | Agent keys limited to some hosts (`ssh-add -h`, `restrict-destination-v00@openssh.com`) | Same | `SshAgentKeyConstraints.Destinations` |
-| FIDO security keys (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`) | Differs | Through an agent only; there is no `SecurityKeyProvider` ([Keys and the SSH agent](../how-to/agent-and-keys.md)) |
+| FIDO security keys (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ecdsa-sha2-nistp384@openssh.com`) | Differs | Through an agent only; there is no `SecurityKeyProvider` ([Keys and the SSH agent](../how-to/agent-and-keys.md)) |
 | `PKCS11Provider` | Not supported | Use an agent, or an `SshKeySigner` for a KMS or HSM |
 | Credentials and `ProxyJump` hops | Differs | Each hop is offered only its own credentials; the destination's never reach a hop |
+| ML-DSA hybrid keys (`ssh-mldsa44-ed25519`, `ssh-mldsa87-p384`): host keys, user keys, certificates, key files, signatures | Same (1.5) | As OpenSSH 10.7. Needs platform ML-DSA; through an agent they work without it (1.4) ([Post-quantum keys](../how-to/agent-and-keys.md#post-quantum-keys)) |
+| `touch-required` and `verify-required` in allowed-signers files | Read (1.5) | As OpenSSH 10.7. They apply to FIDO signatures, which SshSharp does not verify and so refuses ([Signing](../signing.md#the-allowed-signers-file)) |
 
 ## Configuration
 
@@ -61,17 +65,13 @@ authentication, and what is left out. For what each `ssh_config` option does, di
 | `Match exec`, `localnetwork`, `sessiontype`, `command` and `tagged` | Same | `exec` runs only with `SshConfigResolveOptions.ExecMatcher` |
 | Directives that neither this page nor [ssh_config directives](ssh-config.md) lists | Differs | Parsed into `SshHostConfig.Options`, with no effect |
 
-## Channels and forwarding
+## Channels, forwarding and SCP
 
 | OpenSSH behavior | SshSharp | Notes |
 |---|---|---|
 | Local, remote, dynamic (SOCKS) and remote dynamic forwarding; `PermitRemoteOpen` | Same | [Port forwarding](../how-to/port-forwarding.md) |
 | Unix socket forwarding (`streamlocal`) | Same | |
-| Default order of key exchange methods, signature algorithms and identity files | Same (1.5) | As OpenSSH 10.7: P-384 and P-521 before Curve25519, `id_rsa` last. The ML-KEM hybrids with NIST curves, which `ssh` lacks, follow `mlkem768x25519-sha256` |
-| ML-DSA hybrid keys (`ssh-mldsa44-ed25519`, `ssh-mldsa87-p384`): host keys, user keys, certificates, key files, signatures | Same (1.5) | As OpenSSH 10.7. Needs platform ML-DSA; through an agent they work without it (1.4) ([Post-quantum keys](../how-to/agent-and-keys.md#post-quantum-keys)) |
-| Default order of host key algorithms | Differs | Ed25519 stays before P-384 and P-521, and the ML-DSA hybrids come last, so a client that pinned a fingerprint is not shown another key ([Algorithms](algorithms.md#host-keys)) |
 | `StreamLocalBindUnlink` removes only a socket | Same (1.5) | As OpenSSH 10.7; before, any file |
-| `touch-required` and `verify-required` in allowed-signers files | Read (1.5) | As OpenSSH 10.7. They apply to FIDO signatures, which SshSharp does not verify and so refuses ([Signing](../signing.md#the-allowed-signers-file)) |
 | `scp -r` stops at 64 nested directories | Same (1.5) | As OpenSSH 10.7 ([SCP](../scp.md#directories)) |
 | Agent forwarding (`auth-agent@openssh.com` and `agent-connect`) | Same | |
 | `no-more-sessions@openssh.com` | Same | `SshClient.PreventNewSessionsAsync` |

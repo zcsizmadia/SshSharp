@@ -193,6 +193,7 @@ public abstract class SshPrivateKey : IDisposable
     /// <param name="signer">The signer. It stays the caller's: disposing the returned key does nothing to it.</param>
     /// <param name="comment">A comment for the key, often <c>user@host</c>.</param>
     /// <exception cref="ArgumentException">The signer's <see cref="SshKeySigner.SignatureAlgorithms"/> include one its key type cannot use.</exception>
+    /// <exception cref="PlatformNotSupportedException">The key is an ML-DSA hybrid and this platform has no ML-DSA to check its signatures with.</exception>
     /// <remarks>The returned key cannot be exported or added to an agent.</remarks>
     public static SshPrivateKey FromSigner(SshKeySigner signer, string? comment = null)
     {

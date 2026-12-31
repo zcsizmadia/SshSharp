@@ -39,8 +39,7 @@ The configuration types parse from strings and resolve with explicit inputs, so 
 
 For tests against a real server, run OpenSSH in a container (the repository's `tests/docker` and `scripts/test-server.ps1` show one
 way), and connect with a pinned host key or a `known_hosts` file the test writes. `SshClient.ConnectAsync` also takes any `Stream`,
-so a test can connect to a server it runs in the same process; a package with such an in-memory test server is planned
-([#240](https://github.com/zcsizmadia/SshSharp/issues/240)).
+so a test can connect to a server it runs in the same process.
 
 ## Notes and pitfalls
 

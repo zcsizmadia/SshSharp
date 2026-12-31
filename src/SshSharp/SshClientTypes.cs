@@ -104,7 +104,7 @@ public sealed class SshHostKeyScanOptions
     /// </summary>
     public IReadOnlyList<string>? HostKeyAlgorithms { get; init; }
 
-    /// <summary>Also ask for host certificates (<c>-cert-v01@openssh.com</c>), when <see cref="HostKeyAlgorithms"/> is null.</summary>
+    /// <summary>Also ask for host certificates (<c>-cert-v01@openssh.com</c>, and <c>-cert</c> for the ML-DSA hybrids), when <see cref="HostKeyAlgorithms"/> is null.</summary>
     public bool IncludeCertificates { get; init; }
 
     /// <summary>Use only FIPS-approved algorithms, as <see cref="SshClientOptions.FipsMode"/> does (no Ed25519 keys are found then).</summary>

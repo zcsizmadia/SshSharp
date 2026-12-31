@@ -251,7 +251,7 @@ See [Encrypted key files](../how-to/agent-and-keys.md#encrypted-key-files).
   requests reach the filter with a null `Purpose`. Allow them explicitly if the program needs them.
 - `ssh-add` on the server cannot add, remove or lock keys of an in-process agent, or of any agent behind a filter: the forwarded
   agent is read-only then.
-- Keys whose type `SshPublicKey` does not read (DSA, security-key certificates) are hidden behind a filter.
+- Keys whose type `SshPublicKey` does not read (DSA, P-384 FIDO keys, security-key certificates) are hidden behind a filter.
 
 ## Commands and sessions
 

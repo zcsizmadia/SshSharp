@@ -240,7 +240,7 @@ var options = new SshClientOptions { UserName = "deploy", PrivateKeys = keys, Ho
 
 `new SshAgent(path)` names a Unix socket or, on Windows, a pipe such as `\\.\pipe\openssh-ssh-agent`. Agent keys work with
 `WithCertificate` too. A key the agent will not sign with (removed, or a declined `ssh-add -c` confirmation) is skipped.
-FIDO security keys (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`) and their certificates work through
+FIDO security keys (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ecdsa-sha2-nistp384@openssh.com`) and their certificates work through
 the agent: the agent and the key's touch make the signature. `QueryExtensionsAsync` lists the protocol extensions an agent
 supports (RFC 9987).
 

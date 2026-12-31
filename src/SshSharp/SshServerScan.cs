@@ -16,7 +16,10 @@ public sealed class SshServerScan
         HostKey = hostKey;
     }
 
-    /// <summary>The server's identification string, for example <c>SSH-2.0-OpenSSH_10.7</c>.</summary>
+    /// <summary>
+    /// The server's identification string, for example <c>SSH-2.0-OpenSSH_10.7</c>. A comment after the version is whatever the server
+    /// sent: strip control characters before showing it in a terminal or logging it.
+    /// </summary>
     public string ServerIdentification { get; }
 
     /// <summary>The algorithms the server offers, whether or not SshSharp implements them.</summary>

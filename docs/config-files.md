@@ -124,6 +124,7 @@ as known_hosts lines. As in OpenSSH:
 - While a host certificate is checked, `%K` and `%t` are the certificate's; if the check falls back to the plain key, the command
   runs again with that.
 - A non-zero exit status fails the connection. Unlike OpenSSH, the run is limited to 30 seconds and 1 MiB of output.
+
 Because its output decides which host keys are trusted, connecting by alias runs it only with
 `SshConfigConnectOptions.AllowKnownHostsCommand = true` (off by default); otherwise a configuration that names one fails the
 connection, rather than quietly checking fewer keys than it says, unless the application supplies its own `HostKeyVerifier`,

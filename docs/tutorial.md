@@ -4,7 +4,7 @@ This tutorial builds a small console program that connects to a server, asks abo
 few checks, uploads a report and handles every failure cleanly. Each step adds one idea; the code is taken from a project that is
 compiled with the library, so it matches the current API.
 
-You need the .NET SDK (8 or 10) and an SSH server you can log in to with a key in your agent or a password.
+You need the .NET SDK (8, 10 or 11) and an SSH server you can log in to with a key in your agent or a password.
 
 ## 1. Create the project
 
