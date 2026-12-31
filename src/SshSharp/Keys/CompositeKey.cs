@@ -52,6 +52,7 @@ internal sealed class CompositeKey : SshPrivateKey
             throw Malformed(scheme);
         }
 
+        var comment = PrivateKeyParser.Comment(ref reader); // before there is a key to dispose: a malformed one throws
         var classicPublic = publicKey[scheme.PublicKeySize..];
         var classicSecret = secret[CompositeMlDsa.SeedSize..];
         SshPrivateKey classic;
@@ -78,18 +79,20 @@ internal sealed class CompositeKey : SshPrivateKey
             classic = PrivateKeyParser.EcdsaFromFields(NistCurve.P384, q, d, null);
         }
 
-        var key = Create(scheme, secret[..CompositeMlDsa.SeedSize], classic, PrivateKeyParser.Comment(ref reader));
+        var key = Create(scheme, secret[..CompositeMlDsa.SeedSize], classic, comment);
 
         // Both public halves were derived from the private ones (P-384's was checked by the import), so a file that names others is refused.
-        var own = new SshReader(key.PublicKey.Span);
-        own.ReadString();
-        if (!own.ReadString().SequenceEqual(publicKey))
+        try
+        {
+            var own = new SshReader(key.PublicKey.Span);
+            own.ReadString();
+            return own.ReadString().SequenceEqual(publicKey) ? key : throw Malformed(scheme);
+        }
+        catch
         {
             key.Dispose();
-            throw Malformed(scheme);
+            throw;
         }
-
-        return key;
     }
 
     internal override byte[] Sign(string algorithm, ReadOnlySpan<byte> data)
