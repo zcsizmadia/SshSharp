@@ -120,18 +120,21 @@ public sealed class HostKeyOrderTests : IDisposable
         return string.Join(",", preferences.WithKnownHostKeysFirst(new KnownHostKeys(authority, knownTypes)).HostKeys);
     }
 
+    /// <summary>The ML-DSA hybrids end each list where the platform has them.</summary>
+    private static readonly string Hybrids = string.Concat(Keys.MlDsaSupport.OfferedNames.Select(n => "," + n));
+
     [Test]
     public async Task KnownTypes_MoveToTheFront_KeepingTheirOrder()
     {
         await Assert.That(Ordered(null, false, "ssh-rsa", "ecdsa-sha2-nistp384"))
-            .IsEqualTo("ecdsa-sha2-nistp384,rsa-sha2-512,rsa-sha2-256,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp521");
+            .IsEqualTo("ecdsa-sha2-nistp384,rsa-sha2-512,rsa-sha2-256,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp521" + Hybrids);
 
         // As ssh: with a key of the most preferred type on record, the list is used as it is.
         await Assert.That(Ordered(null, false, "ssh-rsa", "ssh-ed25519")).IsEqualTo(string.Join(",", SshAlgorithms.DefaultHostKeys));
         await Assert.That(Ordered(null, false)).IsEqualTo(string.Join(",", SshAlgorithms.DefaultHostKeys));
 
         // A type this list does not allow is not added for being known.
-        await Assert.That(Ordered("-rsa-*", false, "ssh-rsa")).IsEqualTo("ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521");
+        await Assert.That(Ordered("-rsa-*", false, "ssh-rsa")).IsEqualTo("ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521" + Hybrids);
     }
 
     [Test]
@@ -146,7 +149,7 @@ public sealed class HostKeyOrderTests : IDisposable
     public async Task APrependedList_IsReorderedToo_AsOpenSsh107Does()
     {
         await Assert.That(Ordered("^rsa-sha2-256", false, "ecdsa-sha2-nistp256"))
-            .IsEqualTo("ecdsa-sha2-nistp256,rsa-sha2-256,ssh-ed25519,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512");
+            .IsEqualTo("ecdsa-sha2-nistp256,rsa-sha2-256,ssh-ed25519,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512" + Hybrids);
 
         // The preferred type is known: the list as written, its certificates after the prepended names, as ssh's defaults hold them.
         var kept = Ordered("^rsa-sha2-256", true, "ssh-rsa").Split(',');

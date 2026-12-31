@@ -17,7 +17,10 @@ public sealed class CASignatureAlgorithmsTests : IDisposable
     private const string Host = "srv.example.com";
 
     private static readonly string[] BuiltIn =
-        ["ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "rsa-sha2-512", "rsa-sha2-256"];
+    [
+        "ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "rsa-sha2-512", "rsa-sha2-256",
+        .. MlDsaSupport.OfferedNames,
+    ];
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "sshsharp-casig-" + Guid.NewGuid().ToString("N"));
 
@@ -70,6 +73,12 @@ public sealed class CASignatureAlgorithmsTests : IDisposable
     [Arguments("ssh-ed25519,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com", new[] { "ssh-ed25519" })]
     public async Task AList_IsAppliedToSshSharpsSet_AsSshAppliesIt(string specification, string[] expected)
     {
+        // A list that edits SshSharp's set keeps the ML-DSA hybrids at its end, where the platform has them.
+        if (specification.Length == 0 || specification[0] is '-' or '^')
+        {
+            expected = [.. expected, .. MlDsaSupport.OfferedNames];
+        }
+
         var lines = specification.Length == 0 ? string.Empty : $" CASignatureAlgorithms {specification}\n";
         await Assert.That(FromConfig(lines)).IsEquivalentTo(expected, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
@@ -108,7 +117,7 @@ public sealed class CASignatureAlgorithmsTests : IDisposable
     {
         await Assert.That(KnownHostsVerifier.FromConfig(ResolveWith(string.Empty)).CASignatureAlgorithms).IsNull();
         await Assert.That(AlgorithmPreferences.CASignaturesFromConfig("  ")).IsNull();
-        await Assert.That(KnownHostsVerifier.FromConfig(ResolveWith(" CASignatureAlgorithms -ecdsa*,rsa*\n")).CASignatureAlgorithms)
+        await Assert.That(KnownHostsVerifier.FromConfig(ResolveWith(" CASignatureAlgorithms -ecdsa*,rsa*,ssh-mldsa*\n")).CASignatureAlgorithms)
             .IsEquivalentTo(new[] { "ssh-ed25519" });
     }
 
@@ -125,7 +134,7 @@ public sealed class CASignatureAlgorithmsTests : IDisposable
         await Assert.That(AlgorithmPreferences.FromOptions(Options(null)).CASignatures).IsEquivalentTo(BuiltIn);
         await Assert.That(AlgorithmPreferences.FromOptions(Options(SshAlgorithmList.Only("ssh-ed25519"))).CASignatures).IsEquivalentTo(new[] { "ssh-ed25519" });
         await Assert.That(AlgorithmPreferences.FromOptions(Options(SshAlgorithmList.Remove("rsa-*"))).CASignatures)
-            .IsEquivalentTo(new[] { "ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521" });
+            .IsEquivalentTo(new[] { "ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521" }.Concat(MlDsaSupport.OfferedNames));
         await Assert.That(Options(SshAlgorithmList.Parse("-ecdsa*")).CASignatureAlgorithms!.ToString()).IsEqualTo("-ecdsa*");
 
         // A name SshSharp never accepts from an authority is an error when the option is set, as for the other typed lists.
@@ -136,7 +145,11 @@ public sealed class CASignatureAlgorithmsTests : IDisposable
         }
 
         // FIPS mode narrows it as it narrows the host keys: no Ed25519 authority.
-        string[] fips = ["ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "rsa-sha2-512", "rsa-sha2-256"];
+        string[] fips =
+        [
+            "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "rsa-sha2-512", "rsa-sha2-256",
+            .. MlDsaSupport.OfferedNames.Where(n => n == "ssh-mldsa87-p384"),
+        ];
         await Assert.That(AlgorithmPreferences.FromOptions(new SshClientOptions
         {
             UserName = "tester",

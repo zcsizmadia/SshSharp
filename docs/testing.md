@@ -71,6 +71,7 @@ The interop tests run against real servers on every pull request. Each server ca
 | Server | What it checks |
 |---|---|
 | **OpenSSH** on Linux (x64 and Arm64) | Keys of every type and format, host and user certificates from a test CA, `ssh-agent` and agent forwarding, PAM keyboard-interactive, Kerberos (a throwaway realm), every key exchange, cipher and MAC, forwarding of every kind, SFTP and SCP, re-keying every 32 KiB |
+| **OpenSSH 10.7**, built from its source tarball | The first release with ML-DSA hybrid keys: host keys, logins, certificates, key files and signatures, in both directions |
 | **OpenSSH** on Alpine 3.6, 3.13, 3.19, 3.22, 3.23 and edge | Releases from several eras, from ones without strict key exchange (Terrapin) to the newest (10.2p1 on 3.23, 10.6p2 on edge) |
 | **OpenSSH for Windows** | ConPTY terminals, Windows paths, the Windows server's own behaviour, and SCP's `DoubleQuote` path quoting with `cmd.exe` as the default shell |
 | **Dropbear** (two releases) | A second C implementation, with its own limits and quirks |
@@ -190,6 +191,7 @@ The test classes carry a TUnit `[Category]`, and each CI job selects its tests b
 | `Integration` | Tests against a real server (`SSHSHARP_TEST_SSHD` and the other `SSHSHARP_TEST_*` variables) | The interop jobs |
 | `SshAudit` | The client audit; also `Integration`, but it needs ssh-audit listening, not an SSH server | The audit job |
 | `WindowsCmd` | SCP's `DoubleQuote` path quoting against OpenSSH for Windows with `cmd.exe` as its default shell; also `Integration`. It needs `SSHSHARP_TEST_SERVER_SHELL=cmd` | The last step of the OpenSSH for Windows job, after it switches the server's default shell from Git Bash to `cmd.exe` |
+| `MlDsa` | The ML-DSA hybrid keys against OpenSSH 10.7 and its `ssh-keygen`; also `Integration` | The OpenSSH 10.7 job |
 | `Measure` | Measurements, not checks (`SSHSHARP_MEASURE=1`) | Nowhere in CI; by hand |
 | `Handshakes` | The key-exchange volume test against a real server; also `Integration`. It needs `SSHSHARP_TEST_HANDSHAKES` (handshakes per host key type) | Nowhere in CI; by hand, when hunting an intermittent key exchange failure |
 
@@ -198,7 +200,7 @@ The selections, as TUnit tree filters (Microsoft.Testing.Platform's `--treenode-
 | Run | Filter |
 |---|---|
 | Unit tests | `/*/*/*/*[(Category!=Integration)&(Category!=Measure)]` |
-| Interop tests | `/*/*/*/*[(Category=Integration)&(Category!=SshAudit)&(Category!=Measure)&(Category!=Handshakes)&(Category!=WindowsCmd)]` |
+| Interop tests | `/*/*/*/*[(Category=Integration)&(Category!=SshAudit)&(Category!=Measure)&(Category!=Handshakes)&(Category!=WindowsCmd)&(Category!=MlDsa)]` |
 | A measurement | `/*/*/*/*[Category=Measure]`, with `SSHSHARP_MEASURE=1` |
 | The key-exchange volume test | `/*/*/TransportInteropTests/*[Category=Handshakes]`, with a server and, for example, `SSHSHARP_TEST_HANDSHAKES=2000` |
 
@@ -215,7 +217,7 @@ dotnet build tests/SshSharp.Tests -c Release
 # the unit tests
 dotnet tests/SshSharp.Tests/bin/Release/net10.0/SshSharp.Tests.dll --treenode-filter "/*/*/*/*[(Category!=Integration)&(Category!=Measure)]"
 # the interop tests, against a server named by SSHSHARP_TEST_SSHD, SSHSHARP_TEST_USER and so on (without one they all skip)
-dotnet tests/SshSharp.Tests/bin/Release/net10.0/SshSharp.Tests.dll --treenode-filter "/*/*/*/*[(Category=Integration)&(Category!=SshAudit)&(Category!=Measure)&(Category!=Handshakes)&(Category!=WindowsCmd)]"
+dotnet tests/SshSharp.Tests/bin/Release/net10.0/SshSharp.Tests.dll --treenode-filter "/*/*/*/*[(Category=Integration)&(Category!=SshAudit)&(Category!=Measure)&(Category!=Handshakes)&(Category!=WindowsCmd)&(Category!=MlDsa)]"
 ```
 
 Without a filter everything runs, and the Integration tests skip at once when no server is configured.
@@ -243,12 +245,12 @@ regression as well as a limit of the platform. A line starting with `#` in a lis
 When a runner can be set up to run a test, CI sets it up rather than list the skip. For example, macOS configures only `127.0.0.1`
 on its loopback interface, so the macOS unit jobs add `127.0.0.2` as an alias for the `BindAddress` tests.
 
-.NET's ML-KEM on Linux needs OpenSSL 3.5, and the Ubuntu 24.04 runners have 3.0, so the ML-KEM tests skip in the Linux jobs
+.NET's ML-KEM on Linux needs OpenSSL 3.5, and the Ubuntu 24.04 runners have 3.0, so the ML-KEM and ML-DSA tests skip in the Linux jobs
 that run there. `ubuntu-latest` is Ubuntu 26.04, which has ML-KEM, so the container interop jobs also generate the
 `mlkem768x25519-sha256` handshake; the servers too old to offer it skip it as not offered, and their lists name it. While a job
 may still land on either image, a listed test that is not in the run is only a notice. One more job (`mlkem (Alpine 3.23)`)
-runs them where they cannot skip. It runs the tests built on the runner in .NET's Alpine 3.23 container, which has OpenSSL 3.5: the unit test classes with ML-KEM tests, and the handshakes against OpenSSH
-10.0, `mlkem768x25519-sha256` among them. Its lists are empty, and the job also checks that the ML-KEM cases passed. The hybrid
+runs them where they cannot skip. It runs the tests built on the runner in .NET's Alpine 3.23 container, which has OpenSSL 3.5: the unit test classes with ML-KEM and ML-DSA tests, and the handshakes against OpenSSH
+10.0, `mlkem768x25519-sha256` among them. Its lists are empty, and the job also checks that the ML-KEM and ML-DSA cases passed. The hybrid
 handshake is only generated where the platform has ML-KEM, so its absence would not show as a skip.
 
 When a job's skips change on purpose, update its list. To regenerate one from a TRX report (the `coverage-<os>` artifact holds

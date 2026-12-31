@@ -54,7 +54,7 @@ public sealed class SshCertificateBuilder
     private static readonly string[] StandardExtensions = [NoTouchRequired, .. DefaultUserExtensions];
 
     /// <summary>Creates a builder for a certificate of <paramref name="type"/> for <paramref name="publicKey"/>.</summary>
-    /// <param name="publicKey">The key to certify: Ed25519, ECDSA (nistp256/384/521) or RSA (2048 bits or more). Its comment becomes the
+    /// <param name="publicKey">The key to certify: Ed25519, ECDSA (nistp256/384/521), RSA (2048 bits or more) or an ML-DSA hybrid. Its comment becomes the
     /// certificate's <see cref="SshCertificate.Comment"/>.</param>
     /// <param name="type">A user certificate, for logging in, or a host certificate, for a server.</param>
     /// <param name="keyId">The key identifier (<c>ssh-keygen -I</c>): sshd logs it when the certificate is used, so make it say who or what
@@ -66,9 +66,9 @@ public sealed class SshCertificateBuilder
         ArgumentNullException.ThrowIfNull(publicKey);
         ArgumentException.ThrowIfNullOrEmpty(keyId);
         if (publicKey.KeyType is not (SshAlgorithms.SshEd25519 or SshAlgorithms.EcdsaNistp256 or SshAlgorithms.EcdsaNistp384
-            or SshAlgorithms.EcdsaNistp521 or "ssh-rsa"))
+            or SshAlgorithms.EcdsaNistp521 or "ssh-rsa" or SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384))
         {
-            throw new ArgumentException($"Certificates are issued for Ed25519, ECDSA and RSA keys, not {publicKey.KeyType}.", nameof(publicKey));
+            throw new ArgumentException($"Certificates are issued for Ed25519, ECDSA, RSA and ML-DSA hybrid keys, not {publicKey.KeyType}.", nameof(publicKey));
         }
 
         if (publicKey.KeyType == "ssh-rsa" && publicKey.KeySizeBits < SshClientOptions.DefaultMinimumRsaBits)
@@ -233,7 +233,7 @@ public sealed class SshCertificateBuilder
         var authority = authorityKey.ToArray();
         return SshPrivateKey.Encode(w =>
         {
-            w.WriteString(keyType + "-cert-v01@openssh.com");
+            w.WriteString(SshCertificate.CertificateAlgorithm(keyType));
             w.WriteString(nonce);
             w.WriteBytes(keyFields);
             w.WriteUInt64(Serial);

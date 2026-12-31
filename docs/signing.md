@@ -17,7 +17,8 @@ The **namespace** (`"file"` here) says what the signature is for: git uses `git`
 application can use its own (`backup@example.com`). A signature is valid only for its namespace, so one made for one purpose
 cannot be passed off as another.
 
-Any key works, Ed25519, ECDSA or RSA (signed with `rsa-sha2-512`), including a key held by an agent, which never leaves the
+Any key works, Ed25519, ECDSA, RSA (signed with `rsa-sha2-512`) or a
+[post-quantum ML-DSA hybrid](how-to/agent-and-keys.md#post-quantum-keys) <span class="badge text-bg-primary">1.5</span>, including a key held by an agent, which never leaves the
 agent:
 
 ```csharp

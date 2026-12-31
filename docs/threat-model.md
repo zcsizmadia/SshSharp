@@ -32,7 +32,7 @@ a channel already open, the rate limit on log entries for refused agent requests
 the modes `known_hosts` and `~/.ssh` are written with, NULs in revoked-key lists, KRL authorities that are certificates, and
 certificate principals in allowed-signers checks. The 1.5.0 review compared the client with
 OpenSSH 10.7 and added: the host key order that follows the keys already known, `StreamLocalBindUnlink`, which now removes only
-sockets, and the depth limit of SCP directory transfers.
+sockets, the depth limit of SCP directory transfers, and the ML-DSA hybrid keys checked and held by SshSharp itself.
 
 ## Trusted
 
@@ -67,8 +67,8 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   signed data starts with this session's identifier (and, host-bound, names this server's host key), so the signature logs in
   nowhere else. Keys held by an agent or a signer, whose signature may need the user's confirmation, a touch or a remote call, are
   still offered first and sign only for a server that accepts them.
-  Agent keys whose type SshSharp does not read itself (FIDO security keys, the ML-DSA hybrids of draft-ietf-sshm-composite-sigs
-  and their certificates) are offered as the agent lists them: the client checks neither the key nor the agent's signature, and
+  Agent keys whose signatures SshSharp cannot check itself (FIDO security keys, and without platform ML-DSA the hybrids of
+  draft-ietf-sshm-composite-sigs, with their certificates) are offered as the agent lists them: the client checks neither the key nor the agent's signature, and
   the server verifies both, as it does for any key. A server that sends `server-sig-algs` is offered them only if it
   lists their algorithm.
 - **Passwords and password changes:** passwords go only to the server whose host key was verified, inside the encrypted
@@ -178,6 +178,10 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
   `ssh`, the order does not change when a key of the most preferred type is known, so in the usual case (an Ed25519 key on record) a
   known host looks like an unknown one. A list that replaces the defaults (`HostKeyAlgorithms`) is never reordered. The order decides
   only which key is presented: that key is checked as always, and a type that is not allowed is not added for being known.
+- **ML-DSA hybrid host keys and authorities:** a signature counts only when its ML-DSA half and its classic half both verify, so
+  neither a broken ML-DSA nor a quantum computer against the classic half is enough to impersonate a server. That holds for a host
+  known only by a hybrid key: one also known by a classic key, or by a classic certificate authority, can still be impersonated with
+  that one. On a platform without ML-DSA such keys are never accepted, not checked by their classic half alone.
 - **Host key rotation (`UpdateHostKeys`):** off by default. A new key is recorded only after the server proves it holds it
   (`hostkeys-prove-00@openssh.com`), and any invalid proof cancels the whole update. Removing keys the server no longer announces
   needs no proof, as in `ssh`, so the update is applied only when the connection itself was trusted through the user's own file
@@ -203,7 +207,7 @@ A man in the middle can read, change, drop and inject bytes. The server itself m
 - **Revoked host keys (`RevokedHostKeys`):** checked before anything else, in every `StrictHostKeyChecking` mode, for the plain key
   and a certificate's authority, serial and key id. A file that cannot be read, or a KRL that is malformed or has a section or
   critical extension this library does not know, refuses every host key, as ssh does, rather than let a revoked key through. In a
-  text key list, a malformed certificate line of a type SshSharp accepts (Ed25519, ECDSA, RSA, FIDO) does the same; a certificate
+  text key list, a malformed certificate line of a type SshSharp accepts (Ed25519, ECDSA, RSA, ML-DSA hybrids, FIDO) does the same; a certificate
   line of a type it never accepts (DSA, or one it does not know) is skipped, as OpenSSH skips it, since no key it could name is ever
   accepted. A certificate line is not held to the 1.3 certificate rules (at most 256 principals, options and extensions in order):
   only the key it certifies is read, and that key is revoked whatever the certificate's principals and options. The KRL parser is

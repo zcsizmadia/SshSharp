@@ -489,7 +489,7 @@ OpenSSH 8.5 to 9.8, for example Ubuntu 24.04's 9.6), then `ecdh-sha2-nistp384` a
 finite-field `diffie-hellman-group-exchange-sha256` and `diffie-hellman-group16/18/14` last, for
 key exchange; `chacha20-poly1305@openssh.com`, `aes*-gcm@openssh.com` and `aes*-ctr` with `hmac-sha2-*-etm` for
 ciphers, then `aes*-ctr` with the plain `hmac-sha2-256` and `hmac-sha2-512` for servers, often network equipment, that offer no
-`-etm` MAC; `ssh-ed25519`, `ecdsa-sha2-*` and `rsa-sha2-256/512` host keys, and OpenSSH host certificates. Strict key exchange
+`-etm` MAC; `ssh-ed25519`, `ecdsa-sha2-*` and `rsa-sha2-256/512` host keys, the ML-DSA hybrids last where the platform has ML-DSA (1.5), and OpenSSH host certificates. Strict key exchange
 (the Terrapin fix) is always on. `FipsMode = true` limits negotiation to FIPS-approved algorithms, led by the two NIST-curve ML-KEM hybrids,
 so FIPS mode keeps a post-quantum key exchange where the server offers one. Keys are renewed after
 `RekeyAfterBytes` (default 1 GiB, counted in message bytes before compression) or `RekeyAfterTime` (default 1 hour), once the user

@@ -100,8 +100,9 @@ var options = new SshClientOptions { UserName = "deploy", PrivateKeys = [ed25519
 Formats: the OpenSSH format (`BEGIN OPENSSH PRIVATE KEY`, also encrypted, with any cipher `ssh-keygen -Z` offers), PKCS#8 (also
 encrypted, for RSA and ECDSA), PKCS#1 and SEC1 PEM (also encrypted the traditional way with AES-CBC, as `ssh-keygen -m PEM` writes
 it; DES and 3DES are not read), and PuTTY `.ppk` versions 2 and 3 (also encrypted); see
-[Encrypted key files](how-to/agent-and-keys.md#encrypted-key-files). Key types: Ed25519, ECDSA (nistp256/384/521) and
-RSA (2048 bits or more; signs with `rsa-sha2-256/512` as the server's `server-sig-algs` allows). `PubkeyAcceptedAlgorithms`
+[Encrypted key files](how-to/agent-and-keys.md#encrypted-key-files). Key types: Ed25519, ECDSA (nistp256/384/521),
+RSA (2048 bits or more; signs with `rsa-sha2-256/512` as the server's `server-sig-algs` allows) and the
+[post-quantum ML-DSA hybrids](how-to/agent-and-keys.md#post-quantum-keys) <span class="badge text-bg-primary">1.5</span>. `PubkeyAcceptedAlgorithms`
 (`SshClientOptions` or `ssh_config`) narrows which keys are offered and picks the RSA algorithm; see
 [Choose which keys are offered](how-to/algorithms-and-authentication-order.md#choose-which-keys-are-offered-and-how-they-sign). The client announces
 `ext-info-in-auth@openssh.com`, so a server can send `server-sig-algs` again during authentication (for example when a `Match`
@@ -157,14 +158,16 @@ Console.WriteLine(key.ToAuthorizedKeysLine()); // for the server's authorized_ke
 
 The private key file is created readable only by the current user (mode 0600 on Unix; on Windows an ACL with just the current
 user, as OpenSSH for Windows requires). `SaveAsync` never overwrites: it fails if either file exists. Types: `Ed25519`,
-`EcdsaNistp256/384/521`, and `Rsa` (3072 bits by default, `rsaBits` for 2048 to 16384). `ToOpenSshPrivateKey(passphrase)` returns
+`EcdsaNistp256/384/521`, `Rsa` (3072 bits by default, `rsaBits` for 2048 to 16384), and the post-quantum `MlDsa44Ed25519` and
+`MlDsa87P384` <span class="badge text-bg-primary">1.5</span> where the platform has ML-DSA. `ToOpenSshPrivateKey(passphrase)` returns
 the file's text instead, for a secret store; it holds the private key, so never log it. Keys loaded from any format can be
 written this way too, which converts them to the OpenSSH format; keys held by an agent cannot. `SaveAsync(path, passphrase,
 kdfRounds)` sets the `bcrypt_pbkdf` rounds, as `ssh-keygen -a` does.
 
 Other tools get the key in their own format: `ToPkcs8PrivateKey` writes PKCS#8 PEM for OpenSSL and the .NET cryptography APIs,
 `ToPuttyPrivateKey` a version 3 `.ppk` file for PuTTY, Pageant and WinSCP, and `SaveAsync(path, SshPrivateKeyFormat.Pkcs8 or
-.Putty, passphrase)` saves either as the OpenSSH format is saved. PKCS#8 keeps no comment and cannot encrypt an Ed25519 key. See
+.Putty, passphrase)` saves either as the OpenSSH format is saved. PKCS#8 keeps no comment and cannot encrypt an Ed25519 key,
+and neither format holds an ML-DSA hybrid. See
 [Export a key to PKCS#8 or PuTTY](how-to/agent-and-keys.md#export-a-key-to-pkcs8-or-putty).
 
 ### Keys held elsewhere (key vaults, HSMs, TPM)
@@ -179,7 +182,8 @@ for each signature.
   the SSH algorithm (which fixes the hash), the data, and what the signature is for: `Purpose` is `Authentication` (logging in),
   `FileSignature` (an SSH signature, with its `Namespace`) or `Certificate` (issuing a certificate as its authority, see
   [Certificates](how-to/certificates.md#act-as-a-certificate-authority)), or `Other` (data of another form, signed through an in-process agent's forwarding, see [Agent forwarding](#agent-forwarding)), so a signer can apply a policy or ask its user. It returns the signature as
-  .NET produces it: PKCS#1 v1.5 for RSA, r‖s for ECDSA (or DER, by overriding `EcdsaSignatureFormat`), 64 bytes for Ed25519.
+  .NET produces it: PKCS#1 v1.5 for RSA, r‖s for ECDSA (or DER, by overriding `EcdsaSignatureFormat`), 64 bytes for Ed25519,
+  and for an ML-DSA hybrid the ML-DSA signature followed by the classic half as the draft encodes it.
 
 ```csharp
 sealed class VaultSigner(VaultClient vault, byte[] publicKey) : SshKeySigner(publicKey)

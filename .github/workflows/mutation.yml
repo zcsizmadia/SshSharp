@@ -61,6 +61,10 @@ jobs:
           - scope: ecdh-dh
             mutate: -m "**/Crypto/NistCurve.cs" -m "**/Crypto/ModpGroup.cs" -m "**/Crypto/DhGroupValidator.cs" -m "**/Protocol/ClientKeyExchange.cs" -m "**/Protocol/DhGroupExchangeKeyExchange.cs"
             tests: Crypto/NistCurveTests.cs;Crypto/ModpGroupTests.cs;Crypto/DhGroupValidatorTests.cs;Crypto/WycheproofTests.cs;Protocol/ClientKeyExchangeTests.cs;Protocol/DhGroupExchangeTests.cs;Protocol/MlKemKexTests.cs;Protocol/SntrupKexTests.cs;Keys/ExternalKeyTests.cs;Agent/AgentTests.cs
+          # The ML-DSA hybrids' composite scheme and keys. It needs ML-DSA in the runner's OpenSSL (3.5 or later) for the .NET 10 code.
+          - scope: composite-mldsa
+            mutate: -m "**/Crypto/CompositeMlDsa.cs" -m "**/Keys/CompositeKey.cs"
+            tests: Keys/*Tests.cs
           - scope: public-key
             mutate: -m "**/Keys/SshPublicKey.cs" -m "**/Keys/VerifyingKey.cs"
             tests: Keys/*Tests.cs;Crypto/WycheproofTests.cs;Fuzz/ParserRobustnessTests.cs

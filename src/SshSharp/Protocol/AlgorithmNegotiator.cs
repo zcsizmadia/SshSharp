@@ -252,11 +252,11 @@ internal sealed class AlgorithmPreferences
     private static IReadOnlyList<string> Known(AlgorithmKind kind) => kind switch
     {
         AlgorithmKind.Kex => SshAlgorithms.AllKex,
-        AlgorithmKind.HostKey => [.. SshAlgorithms.DefaultHostKeys, .. SshAlgorithms.CertificateHostKeys],
+        AlgorithmKind.HostKey => [.. SshAlgorithms.AllHostKeys, .. SshAlgorithms.AllCertificateHostKeys],
         AlgorithmKind.Cipher => SshAlgorithms.CipherNames,
         AlgorithmKind.Mac => SshAlgorithms.MacNames,
         AlgorithmKind.PublicKey => SshAlgorithms.PublicKeySignatures,
-        AlgorithmKind.CASignature => SshAlgorithms.CASignatures,
+        AlgorithmKind.CASignature => SshAlgorithms.AllHostKeys,
         _ => [],
     };
 

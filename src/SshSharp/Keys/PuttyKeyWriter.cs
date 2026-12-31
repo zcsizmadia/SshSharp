@@ -43,6 +43,11 @@ internal static class PuttyKeyWriter
             throw new NotSupportedException("A .ppk file cannot hold a comment with a line break.");
         }
 
+        if (key.KeyType is SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384)
+        {
+            throw new NotSupportedException($"A {key.KeyType} key can be written only in the OpenSSH format: PuTTY has no such key type.");
+        }
+
         var encrypted = !string.IsNullOrEmpty(passphrase);
         var encryption = encrypted ? "aes256-cbc" : "none";
 

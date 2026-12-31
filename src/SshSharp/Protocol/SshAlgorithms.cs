@@ -104,12 +104,17 @@ internal static class SshAlgorithms
 
     /// <summary>
     /// Ed25519 first, unlike OpenSSH 10.7, which puts P-384 and P-521 before it. The order decides which of its keys a server presents, and a
-    /// verifier that knows a host by a fingerprint cannot say which type it needs: another order would refuse servers it accepts today.
+    /// verifier that knows a host by a fingerprint cannot say which type it needs: another order would refuse servers it accepts today. For the
+    /// same reason the ML-DSA hybrids, which need the platform's ML-DSA, come last, and are used where the host is known by such a key.
     /// </summary>
-    public static IReadOnlyList<string> DefaultHostKeys { get; } =
-    [
-        SshEd25519, EcdsaNistp256, EcdsaNistp384, EcdsaNistp521, RsaSha2_512, RsaSha2_256,
-    ];
+    public static IReadOnlyList<string> DefaultHostKeys => HasMlDsa ? AllHostKeys : ClassicHostKeys;
+
+    private static readonly string[] ClassicHostKeys = [SshEd25519, EcdsaNistp256, EcdsaNistp384, EcdsaNistp521, RsaSha2_512, RsaSha2_256];
+
+    /// <summary>Every host key algorithm SshSharp implements, also the ML-DSA hybrids this platform may lack (see <see cref="HasMlDsa"/>).</summary>
+    public static IReadOnlyList<string> AllHostKeys { get; } = [.. ClassicHostKeys, MlDsa44Ed25519, MlDsa87P384];
+
+    internal static bool HasMlDsa => Crypto.CompositeMlDsa.IsSupported;
 
     /// <summary>
     /// The signature algorithms a certificate authority may sign a host certificate with: those of the host keys. The defaults of
@@ -119,11 +124,15 @@ internal static class SshAlgorithms
     public static IReadOnlyList<string> CASignatures => DefaultHostKeys;
 
     /// <summary>OpenSSH certificate host key algorithms (PROTOCOL.certkeys), offered first when a certificate authority is trusted for the host.</summary>
-    public static IReadOnlyList<string> CertificateHostKeys { get; } =
+    public static IReadOnlyList<string> CertificateHostKeys => HasMlDsa ? AllCertificateHostKeys : ClassicCertificateHostKeys;
+
+    private static readonly string[] ClassicCertificateHostKeys =
     [
         "ssh-ed25519-cert-v01@openssh.com", "ecdsa-sha2-nistp256-cert-v01@openssh.com", "ecdsa-sha2-nistp384-cert-v01@openssh.com",
         "ecdsa-sha2-nistp521-cert-v01@openssh.com", "rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com",
     ];
+
+    public static IReadOnlyList<string> AllCertificateHostKeys { get; } = [.. ClassicCertificateHostKeys, MlDsa44Ed25519Cert, MlDsa87P384Cert];
 
     /// <summary>
     /// The signature algorithms public-key authentication can use, in OpenSSH 10.7's order for <c>PubkeyAcceptedAlgorithms</c>:
@@ -210,7 +219,8 @@ internal static class SshAlgorithms
 
     private static readonly HashSet<string> FipsHostKeys = new(StringComparer.Ordinal)
     {
-        EcdsaNistp256, EcdsaNistp384, EcdsaNistp521, RsaSha2_512, RsaSha2_256,
+        // ML-DSA (FIPS 204) with P-384: both halves are approved, unlike the Ed25519 hybrid, whose Ed25519 is SshSharp's own.
+        EcdsaNistp256, EcdsaNistp384, EcdsaNistp521, RsaSha2_512, RsaSha2_256, MlDsa87P384,
     };
 
     /// <summary>The ciphers SshSharp implements.</summary>

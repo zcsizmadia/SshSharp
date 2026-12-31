@@ -53,6 +53,22 @@ internal static class Keys
         // </agent>
     }
 
+    public static async Task GenerateMlDsaAsync(string home, string? passphrase, CancellationToken cancellationToken)
+    {
+        // <generate-ml-dsa>
+        try
+        {
+            using var key = SshPrivateKey.Generate(SshKeyType.MlDsa44Ed25519, comment: "deploy@example.com");
+            await key.SaveAsync(Path.Combine(home, ".ssh", "id_mldsa44_ed25519"), passphrase, cancellationToken);
+            Console.WriteLine(key.ToAuthorizedKeysLine());   // for authorized_keys on a server with OpenSSH 10.7 or later
+        }
+        catch (PlatformNotSupportedException ex)
+        {
+            Console.Error.WriteLine(ex.Message);   // no ML-DSA here: .NET 8, OpenSSL before 3.5 or an older Windows
+        }
+        // </generate-ml-dsa>
+    }
+
     public static async Task AgentForwardingAsync(SshAgent agent, SshHostKeyVerifier verifier, CancellationToken cancellationToken)
     {
         // <agent-forwarding>

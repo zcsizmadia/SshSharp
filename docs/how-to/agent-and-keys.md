@@ -21,7 +21,8 @@ Connecting by `ssh_config` alias needs none of this: `IdentityFile` and the agen
 [!code-csharp[](../snippets/Keys.cs#load-key)]
 
 Formats: OpenSSH (`BEGIN OPENSSH PRIVATE KEY`, encrypted too), PKCS#8 (encrypted too), PKCS#1 and SEC1 PEM (encrypted too, the
-traditional way), and PuTTY `.ppk` versions 2 and 3. Key types: Ed25519, ECDSA (P-256, P-384, P-521) and RSA of 2048 bits or more.
+traditional way), and PuTTY `.ppk` versions 2 and 3. Key types: Ed25519, ECDSA (P-256, P-384, P-521), RSA of 2048 bits or more,
+and in the OpenSSH format the [post-quantum ML-DSA hybrids](#post-quantum-keys) <span class="badge text-bg-primary">1.5</span>.
 
 ### Encrypted key files
 
@@ -67,8 +68,8 @@ agent and a touch of the key make each signature.
 
 The post-quantum ML-DSA hybrid keys (`ssh-mldsa44-ed25519`, `ssh-mldsa87-p384`) and their certificates also work through an agent that
 holds them, on every target framework: the agent makes the signature and the server checks it. A server that
-sends `server-sig-algs` is offered them only if it lists their algorithm. They are from an IETF draft that can still change, and SshSharp does not yet read ML-DSA key
-files or verify ML-DSA host keys. See [Algorithms](../reference/algorithms.md#user-authentication-keys).
+sends `server-sig-algs` is offered them only if it lists their algorithm. To use such a key from a file, see
+[Post-quantum keys](#post-quantum-keys).
 
 ## Forward the agent
 
@@ -217,6 +218,44 @@ readable only by the current user, and the public key next to it as `.pub`. It n
 
 [!code-csharp[](../snippets/Keys.cs#save-rounds)]
 
+## Post-quantum keys
+
+`ssh-mldsa44-ed25519` and `ssh-mldsa87-p384` <span class="badge text-bg-primary">1.5</span> are OpenSSH 10.7's hybrid keys: ML-DSA (FIPS 204) and a classic
+key in one, so a signature stands as long as either half does. OpenSSH 10.7 makes them with `ssh-keygen -t mldsa44-ed25519`:
+
+[!code-csharp[](../snippets/Keys.cs#generate-ml-dsa)]
+
+```mermaid
+flowchart LR
+    M["Data to sign"] --> H["Message representative:<br/>prefix, label, SHA-512 of the data"]
+    H --> P["ML-DSA-44 or ML-DSA-87"]
+    H --> C["Ed25519 or ECDSA P-384"]
+    P --> S["One signature: both halves"]
+    C --> S
+    S --> V{"Both halves verify?"}
+    V -- yes --> A[Accepted]
+    V -- no --> R[Refused]
+```
+
+They work wherever a key does: logging in, certificates (for the key or the authority), host keys, `known_hosts`, signing files and
+adding a key to an agent. The ML-DSA half is the platform's, so making or checking a signature needs .NET 10 or later with
+OpenSSL 3.5 or later (Linux) or a Windows with ML-DSA:
+
+| | With platform ML-DSA | Without it (.NET 8, an older OS) |
+|---|---|---|
+| Keys an agent holds | Yes | Yes: the agent signs, the server checks |
+| Public keys and certificates: read, compare, fingerprint | Yes | Yes |
+| `SshPrivateKey.Generate`, `SshPublicKey.VerifySignature`, `FromSigner` | Yes | `PlatformNotSupportedException` |
+| Key files | Yes | `FormatException` that says so; as an `IdentityFile`, skipped with a log entry |
+| Host keys and certificate authorities | Asked for last, or first when the host is known by one | Not offered |
+
+- **Large.** A public key is 1.3 or 2.7 KB and a signature 2.5 or 4.7 KB, against 32 and 64 bytes for Ed25519.
+- **OpenSSH format only.** PKCS#8 and PuTTY files cannot hold them: exporting throws `NotSupportedException`.
+- **A draft.** They follow [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/), which OpenSSH ships but which can still change. Keep a classic key
+  next to one until the servers you use all take it.
+- **They protect logins, not recorded traffic.** What keeps today's traffic from being decrypted later is the
+  [key exchange](algorithms-and-authentication-order.md#require-a-post-quantum-key-exchange).
+
 ## Export a key to PKCS#8 or PuTTY
 
 A key loaded from any format, or generated, can be written in another format: for PuTTY, Pageant and WinSCP, or for OpenSSL and the
@@ -260,7 +299,7 @@ key part of the line. `FromBlob` reads the SSH wire format (what the `PublicKey`
 not match the key, or a type SshSharp does not read fails with `FormatException`; `TryParse` returns false instead.
 
 The types it reads are Ed25519, ECDSA (nistp256, nistp384, nistp521), RSA (up to 16384 bits, the most OpenSSH accepts; a larger
-key fails with `FormatException`), and the FIDO security-key types
+key fails with `FormatException`), the ML-DSA hybrids `ssh-mldsa44-ed25519` and `ssh-mldsa87-p384` <span class="badge text-bg-primary">1.5</span>, and the FIDO security-key types
 `sk-ssh-ed25519@openssh.com` and `sk-ecdsa-sha2-nistp256@openssh.com`. Certificates (`-cert.pub`) are `SshCertificate.Parse`'s.
 
 To check a signature that the key's holder made (an agent's, or one from your `SshKeySigner`):

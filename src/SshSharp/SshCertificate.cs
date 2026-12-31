@@ -148,7 +148,7 @@ public sealed class SshCertificate
     {
         ArgumentNullException.ThrowIfNull(text);
         var fields = text.Trim().Split((char[]?)null, 3, StringSplitOptions.RemoveEmptyEntries);
-        if (fields.Length < 2 || !fields[0].EndsWith(Suffix, StringComparison.Ordinal))
+        if (fields.Length < 2 || !IsCertificateAlgorithm(fields[0]))
         {
             throw new FormatException("Not an OpenSSH certificate line (expected '<type>-cert-v01@openssh.com <base64> [comment]').");
         }
@@ -173,8 +173,13 @@ public sealed class SshCertificate
         }
     }
 
-    /// <summary>Whether <paramref name="algorithm"/> is a certificate algorithm (<c>...-cert-v01@openssh.com</c>).</summary>
-    internal static bool IsCertificateAlgorithm(string algorithm) => algorithm.EndsWith(Suffix, StringComparison.Ordinal);
+    /// <summary>Whether <paramref name="algorithm"/> is a certificate algorithm (<c>...-cert-v01@openssh.com</c>, or the ML-DSA hybrids' <c>-cert</c>).</summary>
+    internal static bool IsCertificateAlgorithm(string algorithm) => algorithm.EndsWith(Suffix, StringComparison.Ordinal)
+        || algorithm is SshAlgorithms.MlDsa44Ed25519Cert or SshAlgorithms.MlDsa87P384Cert;
+
+    /// <summary>The certificate algorithm for a plain signature algorithm or key type: the reverse of <see cref="BaseAlgorithm"/>.</summary>
+    internal static string CertificateAlgorithm(string algorithm) =>
+        algorithm + (algorithm is SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384 ? "-cert" : Suffix);
 
     private const string OpenSshDomain = "@openssh.com";
 
@@ -203,20 +208,21 @@ public sealed class SshCertificate
     internal static string CertificateKeyType(string certificateAlgorithm) => BaseAlgorithm(certificateAlgorithm) switch
     {
         SshAlgorithms.RsaSha2_256 or SshAlgorithms.RsaSha2_512 => "ssh-rsa" + Suffix,
-        SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384 => BaseAlgorithm(certificateAlgorithm) + "-cert",
+        SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384 => CertificateAlgorithm(BaseAlgorithm(certificateAlgorithm)),
         // Stryker disable once Logical,String : only security-key names end in the domain once the suffix is off, and they start with sk-
         var sk when sk.StartsWith("sk-", StringComparison.Ordinal) && sk.EndsWith(OpenSshDomain, StringComparison.Ordinal) => sk[..^OpenSshDomain.Length] + Suffix,
         var other => other + Suffix,
     };
 
     /// <summary>
-    /// Whether <paramref name="certificateType"/> certifies a key of a type SshSharp accepts (Ed25519, ECDSA, RSA, and the FIDO security
+    /// Whether <paramref name="certificateType"/> certifies a key of a type SshSharp accepts (Ed25519, ECDSA, RSA, the ML-DSA hybrids, and the FIDO security
     /// keys an agent signs with), which <see cref="ReadCertifiedKey"/> reads. Other certificates (<c>ssh-dss-cert-v01@openssh.com</c>, or
     /// types this library does not know) certify keys that are never accepted.
     /// </summary>
     internal static bool IsAcceptedCertificateKeyType(string certificateType) => certificateType is
         "ssh-ed25519" + Suffix or "ecdsa-sha2-nistp256" + Suffix or "ecdsa-sha2-nistp384" + Suffix or "ecdsa-sha2-nistp521" + Suffix
-        or "ssh-rsa" + Suffix or "sk-ssh-ed25519" + Suffix or "sk-ecdsa-sha2-nistp256" + Suffix;
+        or "ssh-rsa" + Suffix or "sk-ssh-ed25519" + Suffix or "sk-ecdsa-sha2-nistp256" + Suffix
+        or SshAlgorithms.MlDsa44Ed25519Cert or SshAlgorithms.MlDsa87P384Cert;
 
     /// <summary>
     /// The plain public key a certificate blob certifies, for a revocation list that names keys by their certificates: any type
@@ -240,7 +246,7 @@ public sealed class SshCertificate
         byte[] plain;
         switch (keyType)
         {
-            case SshAlgorithms.SshEd25519:
+            case SshAlgorithms.SshEd25519 or SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384:
             {
                 var key = reader.ReadString().ToArray();
                 plain = SshPrivateKey.Encode(w => { w.WriteString(keyType); w.WriteString(key); });
@@ -318,13 +324,13 @@ public sealed class SshCertificate
         }
 
         reader.ReadString(); // nonce
-        var keyType = certificateType[..^Suffix.Length];
+        var keyType = BaseAlgorithm(certificateType);
 
         // The key fields follow the nonce; re-encode them as a plain public key of the base type.
         byte[] plain;
         switch (keyType)
         {
-            case SshAlgorithms.SshEd25519:
+            case SshAlgorithms.SshEd25519 or SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384:
             {
                 var key = reader.ReadString().ToArray();
                 plain = SshPrivateKey.Encode(w => { w.WriteString(keyType); w.WriteString(key); });
@@ -390,7 +396,7 @@ public sealed class SshCertificate
     /// signatures are checked strictly (RFC 8032: a non-canonical signature or a small-order key fails).
     /// </summary>
     /// <returns>True when the signature is valid; false for a wrong, malformed or refused signature, or an authority key that cannot
-    /// verify (a FIDO security key's).</returns>
+    /// verify (a FIDO security key's, or an ML-DSA hybrid on a platform without ML-DSA).</returns>
     /// <remarks>
     /// This proves only that the holder of <see cref="AuthorityKey"/> issued the certificate, not that you trust that authority: check
     /// that with <see cref="GetAuthorityKey"/>, or use <see cref="IsValidFor"/>, which checks both.

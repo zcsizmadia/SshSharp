@@ -63,7 +63,7 @@ If the change is expected (the server was reinstalled), confirm the new fingerpr
 
 ### Servers with several host keys
 
-A server usually has a host key of each type (Ed25519, ECDSA, RSA) and presents the one the client prefers. So the client asks
+A server usually has a host key of each type (Ed25519, ECDSA, RSA, since OpenSSH 10.7 also ML-DSA hybrids) and presents the one the client prefers. So the client asks
 first for a key it can check, as `ssh` does <span class="badge text-bg-primary">1.5</span>:
 
 ```mermaid

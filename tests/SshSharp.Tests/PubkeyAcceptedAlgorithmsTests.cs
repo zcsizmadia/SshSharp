@@ -373,7 +373,8 @@ public sealed class PubkeyAcceptedAlgorithmsTests : IDisposable
         await Assert.That(both.HostKeys[0]).IsEqualTo("ecdsa-sha2-nistp256-cert-v01@openssh.com");
 
         // A '-' pattern removes certificate algorithms too, as it would from ssh's defaults, which hold them.
-        var noCertificates = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms -*-cert-v01@openssh.com\n")).WithKnownHostKeysFirst(TrustedAuthority);
+        // The ML-DSA hybrids' certificate names end in -cert, so '-*-cert-v01@openssh.com' alone leaves them, in ssh too.
+        var noCertificates = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms -*-cert-v01@openssh.com,*-cert\n")).WithKnownHostKeysFirst(TrustedAuthority);
         await Assert.That(noCertificates.HostKeys.Any(SshCertificate.IsCertificateAlgorithm)).IsFalse();
 
         var added = AlgorithmPreferences.FromConfig(Config("HostKeyAlgorithms +rsa-sha2-256\n")).WithKnownHostKeysFirst(TrustedAuthority);

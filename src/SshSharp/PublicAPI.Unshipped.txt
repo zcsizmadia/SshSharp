@@ -1,1 +1,3 @@
 #nullable enable
+SshSharp.SshKeyType.MlDsa44Ed25519 = 5 -> SshSharp.SshKeyType
+SshSharp.SshKeyType.MlDsa87P384 = 6 -> SshSharp.SshKeyType

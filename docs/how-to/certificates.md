@@ -112,7 +112,7 @@ own `Serial`.
 
 In a text file, a certificate line revokes the key it certifies, as in sshd. That includes FIDO security-key certificates
 (`sk-ssh-ed25519-cert-v01@openssh.com`, `sk-ecdsa-sha2-nistp256-cert-v01@openssh.com`): the security key itself is revoked. A
-certificate line of a type SshSharp accepts (Ed25519, ECDSA, RSA, FIDO) whose key cannot be read (bad base64, a truncated
+certificate line of a type SshSharp accepts (Ed25519, ECDSA, RSA, ML-DSA hybrids, FIDO) whose key cannot be read (bad base64, a truncated
 certificate) throws `FormatException` for the whole file instead of being skipped, so a key the list means to revoke is never
 accepted. A certificate line of a type SshSharp never accepts (`ssh-dss-cert-v01@openssh.com`, or one it does not know) is skipped,
 and so are other lines that do not parse, as in OpenSSH. The certificate's authority is not checked: the line revokes its key
@@ -157,7 +157,7 @@ What the builder does for you:
 - **Checks.** At least one principal and at most 256 (OpenSSH refuses a certificate with more: issue several); option and extension names that are standard or a vendor's own (`name@example.com`); a
   `source-address` list of addresses or CIDR blocks; a validity window that is not empty. A mistake throws `InvalidOperationException`
   before anything is signed.
-- **Encoding.** As `PROTOCOL.certkeys` has it, for Ed25519, ECDSA and RSA keys: a 32-byte random nonce, options and extensions
+- **Encoding.** As `PROTOCOL.certkeys` has it, for Ed25519, ECDSA, RSA and ML-DSA hybrid <span class="badge text-bg-primary">1.5</span> keys: a 32-byte random nonce, options and extensions
   sorted by name and each once, and an RSA CA signing with `rsa-sha2-512` (as `ssh-keygen` by default), never SHA-1 `ssh-rsa`. The
   signature is checked against the CA's key before the certificate is returned.
 

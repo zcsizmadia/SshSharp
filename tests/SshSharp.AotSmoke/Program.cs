@@ -28,6 +28,20 @@ var knownHosts = KnownHostsFile.Parse($"{KnownHostsEntry.HashHost("example.com",
 Check(knownHosts.Check("example.com", 22, "ssh-ed25519", blob) == KnownHostsCheckResult.Match, "known_hosts matches a hashed host");
 Pass("known_hosts");
 
+// The ML-DSA hybrid keys use the platform's ML-DSA, which not every machine has.
+try
+{
+    using var hybrid = SshPrivateKey.Generate(SshKeyType.MlDsa44Ed25519);
+    using var read = SshPrivateKey.Parse(hybrid.ToOpenSshPrivateKey());
+    var signature = await SshSignature.SignAsync(read, "aot"u8.ToArray(), "file", cancellationToken: ct);
+    Check(signature.Verify("aot"u8, "file"), "an ML-DSA hybrid key signs");
+    Pass("ML-DSA hybrid key");
+}
+catch (PlatformNotSupportedException)
+{
+    Pass("ML-DSA hybrid key: not on this platform");
+}
+
 var endpoint = Environment.GetEnvironmentVariable("SSHSHARP_TEST_SSHD");
 if (string.IsNullOrEmpty(endpoint))
 {

@@ -15,7 +15,8 @@ namespace SshSharp;
 /// Every signature is checked against <see cref="PublicKey"/> before it is used, so a signature in the wrong format, or from another
 /// key, fails at once with a <see cref="CryptographicException"/> rather than as an authentication failure on the server.
 /// </para>
-/// <para>Key types: Ed25519, ECDSA (P-256, P-384, P-521) and RSA (2048 bits or more).</para>
+/// <para>Key types: Ed25519, ECDSA (P-256, P-384, P-521), RSA (2048 bits or more), and the ML-DSA hybrids where the platform has ML-DSA,
+/// which checking their signatures needs.</para>
 /// </remarks>
 public abstract class SshKeySigner
 {
@@ -84,7 +85,8 @@ public abstract class SshKeySigner
     /// </summary>
     /// <returns>
     /// The signature: the PKCS#1 v1.5 signature for RSA, the 64-byte signature for Ed25519, and for ECDSA the signature in
-    /// <see cref="EcdsaSignatureFormat"/>. SshSharp encodes it as SSH carries it.
+    /// <see cref="EcdsaSignatureFormat"/>. SshSharp encodes it as SSH carries it. For an ML-DSA hybrid, the composite signature of
+    /// draft-ietf-sshm-composite-sigs: the ML-DSA signature, then the 64-byte Ed25519 one, or P-384's r and s as two mpints.
     /// </returns>
     /// <remarks>
     /// A <see cref="ValueTask{TResult}"/>, unlike SshSharp's public methods: this is a callback that many signers answer at once (a key in

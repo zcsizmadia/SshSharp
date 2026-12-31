@@ -38,23 +38,29 @@ connection and used whenever the server supports it. `ext-info-c` (RFC 8308) is 
 | `ssh-ed25519` | No |
 | `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521` | Yes |
 | `rsa-sha2-512`, `rsa-sha2-256` | Yes |
+| `ssh-mldsa44-ed25519` <span class="badge text-bg-primary">1.5</span> ([draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)) | No: its Ed25519 half is not the platform's |
+| `ssh-mldsa87-p384` <span class="badge text-bg-primary">1.5</span> | Yes |
 
-OpenSSH 10.7 puts P-384 and P-521 before Ed25519 here. SshSharp keeps Ed25519 first, because this order decides which of its keys a
-server presents: a client that pinned the fingerprint of a server's Ed25519 key would be shown another one. For OpenSSH's order, set
-`HostKeyAlgorithms ^ecdsa-sha2-nistp384,ecdsa-sha2-nistp521`.
+The two ML-DSA hybrids need the platform's ML-DSA (.NET 10 or later, with OpenSSL 3.5 or later or a recent Windows); elsewhere they
+are not offered. A signature is accepted only when both its halves verify.
+
+OpenSSH 10.7 puts the ML-DSA hybrids, P-384 and P-521 before Ed25519 here. SshSharp keeps Ed25519 first and the hybrids last, because this order decides which of its keys a
+server presents: a client that pinned the fingerprint of a server's Ed25519 key would be shown another one. A server known by a hybrid key is asked for that one first. For OpenSSH's order, set
+`HostKeyAlgorithms ^ssh-mldsa44-ed25519,ssh-mldsa87-p384,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521`.
 
 OpenSSH host certificates of the same types (`ssh-ed25519-cert-v01@openssh.com`, `ecdsa-sha2-nistp256-cert-v01@openssh.com`, ...,
-`rsa-sha2-512-cert-v01@openssh.com`, `rsa-sha2-256-cert-v01@openssh.com`) are proposed first when a `@cert-authority` line in
+`rsa-sha2-512-cert-v01@openssh.com`, `rsa-sha2-256-cert-v01@openssh.com`, and `ssh-mldsa44-ed25519-cert` and `ssh-mldsa87-p384-cert`) are proposed first when a `@cert-authority` line in
 `known_hosts` covers the host.
 
 ### Certificate authority signatures
 
 The certificate authority that signed a host certificate may have signed it with any algorithm of the host key table:
-`ssh-ed25519`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `rsa-sha2-512` or `rsa-sha2-256`, with an RSA
+`ssh-ed25519`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `rsa-sha2-512`, `rsa-sha2-256`, or where the
+platform has ML-DSA `ssh-mldsa44-ed25519` or `ssh-mldsa87-p384`, with an RSA
 authority of at least 2048 bits. SHA-1 `ssh-rsa` signatures and FIDO security keys (`sk-ssh-ed25519@openssh.com`,
 `sk-ecdsa-sha2-nistp256@openssh.com`) are refused, which is stricter than OpenSSH's default `CASignatureAlgorithms`.
 `SshClientOptions.CASignatureAlgorithms` (`CASignatureAlgorithms` in `ssh_config`) <span class="badge text-bg-primary">1.2</span>
-narrows the set, never widens it. FIPS mode narrows it as it narrows the host keys, to ECDSA and `rsa-sha2-*`: a certificate an
+narrows the set, never widens it. FIPS mode narrows it as it narrows the host keys, to ECDSA, `rsa-sha2-*` and `ssh-mldsa87-p384`: a certificate an
 Ed25519 authority signed cannot be used there, and its key is checked as a plain key.
 
 ## Ciphers
@@ -105,13 +111,13 @@ below). See [Compress a slow link](../how-to/tune-and-inspect-connections.md#com
 | ECDSA P-256, P-384, P-521 | `ecdsa-sha2-nistp256/384/521` |
 | RSA (2048 bits or more) | `rsa-sha2-512`, `rsa-sha2-256`, as the server's `server-sig-algs` and `PubkeyAcceptedAlgorithms` allow |
 | FIDO security keys, through the agent | `sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ecdsa-sha2-nistp384@openssh.com` (OpenSSH 10.7) |
-| ML-DSA hybrids, through the agent ([draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)) | `ssh-mldsa44-ed25519`, `ssh-mldsa87-p384` |
+| ML-DSA hybrids, through the agent or, with platform ML-DSA, from a file, in memory or an external signer <span class="badge text-bg-primary">1.5</span> ([draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)) | `ssh-mldsa44-ed25519`, `ssh-mldsa87-p384` |
 | OpenSSH certificates of the above | the matching `-cert-v01@openssh.com` algorithms; for the ML-DSA hybrids, `ssh-mldsa44-ed25519-cert` and `ssh-mldsa87-p384-cert` |
 
-Keys held by an agent whose type SshSharp does not read itself (the FIDO and ML-DSA rows) are offered as the agent lists them: the
+Keys held by an agent whose type SshSharp cannot check itself (the FIDO row, and the ML-DSA row without platform ML-DSA) are offered as the agent lists them: the
 agent makes the signature and the server checks it, so they work on every target framework. When the server
-sends `server-sig-algs`, they are offered only if it lists their algorithm. ML-DSA keys in files, ML-DSA host keys and external signers for them are not supported yet
-(they need the platform's ML-DSA, on .NET 10 and later). The draft can still change its names and encodings.
+sends `server-sig-algs`, they are offered only if it lists their algorithm. The ML-DSA draft can still change its names and encodings. See
+[Post-quantum keys](../how-to/agent-and-keys.md#post-quantum-keys).
 
 ## Private key file encryption
 

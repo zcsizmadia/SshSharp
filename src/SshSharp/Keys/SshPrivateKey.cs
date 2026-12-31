@@ -15,7 +15,8 @@ namespace SshSharp;
 /// and <c>BEGIN ENCRYPTED PRIVATE KEY</c> for RSA and ECDSA), and PKCS#1/SEC1 PEM (<c>BEGIN RSA PRIVATE KEY</c>, <c>BEGIN EC PRIVATE KEY</c>),
 /// also encrypted the traditional way (<c>Proc-Type: 4,ENCRYPTED</c> with AES-128/192/256-CBC, as <c>ssh-keygen -m PEM</c> writes it).
 /// Passphrase-protected OpenSSH keys are read with every cipher <c>ssh-keygen -Z</c> offers, <c>chacha20-poly1305@openssh.com</c> included.
-/// Key types: Ed25519, ECDSA (nistp256/384/521) and RSA (2048 bits or more). A key held here can be written in the OpenSSH format
+/// Key types: Ed25519, ECDSA (nistp256/384/521), RSA (2048 bits or more) and, in the OpenSSH format, the ML-DSA hybrids
+/// <c>ssh-mldsa44-ed25519</c> and <c>ssh-mldsa87-p384</c> (.NET 10 and later, where the platform has ML-DSA). A key held here can be written in the OpenSSH format
 /// (<see cref="ToOpenSshPrivateKey"/>), PKCS#8 (<see cref="ToPkcs8PrivateKey"/>) or PuTTY's (<see cref="ToPuttyPrivateKey"/>), or saved
 /// to a file in any of them (<see cref="SaveAsync(string, SshPrivateKeyFormat, string?, CancellationToken)"/>).
 /// </summary>
@@ -97,6 +98,8 @@ public abstract class SshPrivateKey : IDisposable
     /// <param name="comment">The comment stored with the key, often <c>user@host</c>.</param>
     /// <param name="rsaBits">The RSA key size: 3072 by default (as ssh-keygen), from 2048 to 16384. Ignored for other types.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rsaBits"/> is not a supported RSA key size.</exception>
+    /// <exception cref="PlatformNotSupportedException">An ML-DSA hybrid was asked for, and the platform has no ML-DSA: it needs .NET 10 or
+    /// later, with OpenSSL 3.5 or later or a recent Windows.</exception>
     public static SshPrivateKey Generate(SshKeyType type, string? comment = null, int rsaBits = 3072)
     {
         switch (type)
@@ -130,6 +133,16 @@ public abstract class SshPrivateKey : IDisposable
                 }
 
                 return new RsaKey(rsa, comment);
+
+            case SshKeyType.MlDsa44Ed25519 or SshKeyType.MlDsa87P384:
+                var scheme = type == SshKeyType.MlDsa44Ed25519 ? CompositeMlDsa.MlDsa44Ed25519 : CompositeMlDsa.MlDsa87P384;
+#if NET10_0_OR_GREATER
+                if (CompositeMlDsa.IsSupported)
+                {
+                    return CompositeKey.Generate(scheme, comment);
+                }
+#endif
+                throw CompositeMlDsa.NotSupported(scheme.KeyType);
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown key type.");
@@ -214,7 +227,8 @@ public abstract class SshPrivateKey : IDisposable
     /// <param name="passphrase">The passphrase to encrypt with; null or empty for an unencrypted key.</param>
     /// <exception cref="NotSupportedException">The private key is not available: a key held by an agent or an external signer, or one
     /// paired with a certificate (export the key it was made from). Or an Ed25519 key with a passphrase: .NET has no Ed25519, so it cannot
-    /// encrypt one; use <see cref="ToOpenSshPrivateKey"/> or <see cref="ToPuttyPrivateKey"/> for an encrypted Ed25519 key.</exception>
+    /// encrypt one; use <see cref="ToOpenSshPrivateKey"/> or <see cref="ToPuttyPrivateKey"/> for an encrypted Ed25519 key. Or an ML-DSA
+    /// hybrid key, which only the OpenSSH format holds.</exception>
     public string ToPkcs8PrivateKey(string? passphrase = null) => ToText(Pkcs8KeyWriter.Write(this, passphrase));
 
     /// <summary>
@@ -227,7 +241,7 @@ public abstract class SshPrivateKey : IDisposable
     /// <param name="passphrase">The passphrase to encrypt with; null or empty for an unencrypted key.</param>
     /// <exception cref="NotSupportedException">The private key is not available: a key held by an agent or an external signer, or one
     /// paired with a certificate (export the key it was made from). Or the <see cref="Comment"/> has a line break, which a <c>.ppk</c>
-    /// file cannot hold.</exception>
+    /// file cannot hold, or the key is an ML-DSA hybrid.</exception>
     public string ToPuttyPrivateKey(string? passphrase = null) => ToText(PuttyKeyWriter.Write(this, passphrase));
 
     /// <summary>
@@ -443,7 +457,7 @@ public abstract class SshPrivateKey : IDisposable
         {
             _key = key;
             Certificate = certificate;
-            SignatureAlgorithms = [.. key.SignatureAlgorithms.Select(a => a + "-cert-v01@openssh.com")];
+            SignatureAlgorithms = [.. key.SignatureAlgorithms.Select(SshCertificate.CertificateAlgorithm)];
         }
 
         internal override IReadOnlyList<string> SignatureAlgorithms { get; }
@@ -457,7 +471,8 @@ public abstract class SshPrivateKey : IDisposable
 
         /// <summary>
         /// A certified key as an agent takes it (PROTOCOL.certkeys): the certificate type and the certificate, then the private fields
-        /// that are not in the certificate: Ed25519 the public key and seed as for a plain key, ECDSA only d, RSA d, iqmp, p and q.
+        /// that are not in the certificate: Ed25519 the public key and seed as for a plain key, ECDSA only d, RSA d, iqmp, p and q, an ML-DSA
+        /// hybrid its composite private key.
         /// </summary>
         internal override void WriteAgentIdentity(SshWriter writer)
         {
@@ -473,6 +488,9 @@ public abstract class SshPrivateKey : IDisposable
                     reader.ReadMpint(); // e
                     break;
                 case SshAlgorithms.SshEd25519:
+                    break;
+                case SshAlgorithms.MlDsa44Ed25519 or SshAlgorithms.MlDsa87P384:
+                    reader.ReadString(); // the public key, which the certificate has
                     break;
                 default: // ECDSA
                     reader.ReadString(); // curve

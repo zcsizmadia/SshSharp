@@ -3,7 +3,7 @@
 SshSharp implements X25519, Ed25519, sntrup761, ChaCha20, Poly1305, bcrypt_pbkdf, BLAKE2b and Argon2 in managed code, because the .NET base
 library does not provide them on every target. On .NET 11, X25519 comes from the platform (`X25519DiffieHellman`) where the OS
 provides it, and the managed one remains the fallback and the implementation on .NET 8 and .NET 10. Everything else (AES, SHA-2,
-HMAC, RSA, ECDSA, ECDH, random numbers) comes from the platform. This page records what was reviewed, how, and what is still open.
+HMAC, RSA, ECDSA, ECDH, ML-KEM, ML-DSA, random numbers) comes from the platform. This page records what was reviewed, how, and what is still open.
 It is an internal review, not an independent audit, and no outside review is planned.
 
 ## Correctness
@@ -18,6 +18,25 @@ It is an internal review, not an independent audit, and no outside review is pla
 | BLAKE2b | RFC 7693 |
 | Argon2d/i/id | RFC 9106 section 5 vectors; .ppk files written by PuTTY's puttygen (CI), and .ppk files SshSharp writes read by puttygen (CI) |
 | sntrup761 | The NTRU Prime round-3 known-answer tests (key pair, ciphertext and shared secret, replayed with NIST's AES-256 CTR DRBG); `sntrup761x25519-sha512` and its `@openssh.com` name against OpenSSH (CI: the Linux runners and the OpenSSH containers that offer it; OpenSSH for Windows 9.5, the CI runners' server, does not offer it: its default key exchange list has no sntrup761); implicit rejection of tampered ciphertexts |
+
+## The ML-DSA hybrid signatures
+
+`CompositeMlDsa` and `CompositeKey` implement [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/) (version 04) for `ssh-mldsa44-ed25519` and
+`ssh-mldsa87-p384`. They hold no primitive of their own: ML-DSA and ECDSA P-384 are the platform's, Ed25519 is the managed code
+reviewed here.
+
+- **Construction.** Both halves sign the same message representative: the prefix `CompositeAlgorithmSignatures2025`, the scheme's
+  label, a zero byte (an empty context) and the SHA-512 of the data. ML-DSA also gets the label as its context. A half taken out of a
+  hybrid signature is therefore not a valid signature of the data by that key alone, nor a half for the other scheme.
+- **Both halves must verify.** The ML-DSA half is checked first, and a failure ends the check. That is no oracle: signature, data and
+  key are public. Lengths are fixed for ML-DSA and Ed25519 and checked before use; trailing data is refused.
+- **Private keys.** The ML-DSA half is a platform key object made from its 32-byte seed. Seed buffers are zeroed after use, as for the
+  other keys. A key read from a file must give the public key the file names, and pass a signature check, before it is used.
+- **Random numbers.** ML-DSA signs in its hedged form and the platform's ECDSA picks a random nonce, as it does for `ecdsa-sha2-*`
+  keys. Ed25519 stays deterministic.
+- **Checked against** the draft's example keys and signatures, and certificates and file signatures made by OpenSSH 10.7; a changed bit in
+  either half, a missing half and swapped halves are refused. ML-DSA itself is not tested here beyond that: it is the platform's.
+- **FIPS mode** allows `ssh-mldsa87-p384`, both halves of which are the platform's, and not `ssh-mldsa44-ed25519`.
 
 ## Constant-time review of the secret-key paths (M3)
 

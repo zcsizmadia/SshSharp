@@ -10,7 +10,8 @@ ENV SSH_SERVER=${SERVER}
 # PyPI, on Alpine's Python and cryptography; su-exec runs it as the test account, and the scp program lets the SCP tests find it
 # (AsyncSSH serves scp commands itself). MINA SSHD is a pinned release from Maven Central, each jar checked against its SHA-256,
 # run from source by Alpine's JDK (MINA serves scp commands itself too). Erlang/OTP is Alpine's erlang28 package, with ssh-keygen
-# for its host keys.
+# for its host keys. openssh-source is a pinned OpenSSH release built from its source tarball (its SHA-256 is in the release notes), for
+# what Alpine's packages do not have yet: 10.7's ML-DSA hybrid keys.
 RUN if [ "$SERVER" = "dropbear" ]; then \
       apk add --no-cache dropbear dropbear-scp openssh-sftp-server \
       && mkdir -p /usr/libexec && ln -sf /usr/lib/ssh/sftp-server /usr/libexec/sftp-server; \
@@ -36,6 +37,15 @@ RUN if [ "$SERVER" = "dropbear" ]; then \
            "2f39bed943d624dfa8f4102d0571283a10870b6aa36f197a8a506f147010c10f  slf4j-simple-1.7.36.jar" \
            "4dda1120db856640dbec04140ed23242215a075fe127bdefa0dcfa29fb31267d  eddsa-0.3.0.jar" \
          | sha256sum -c -; \
+    elif [ "$SERVER" = "openssh-source" ]; then \
+      apk add --no-cache libcrypto3 zlib && apk add --no-cache --virtual .build build-base linux-headers openssl-dev zlib-dev \
+      && mkdir /build && cd /build \
+      && wget -q https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-10.7p2.tar.gz \
+      && echo "16f91007ae0b9730bafaa2d5f2ecf085e03e815d2c4283c325b4bfbb20d12460  openssh-10.7p2.tar.gz" | sha256sum -c - \
+      && tar xzf openssh-10.7p2.tar.gz --strip-components=1 \
+      && ./configure --quiet --prefix=/usr --sysconfdir=/etc/ssh --libexecdir=/usr/lib/ssh --with-privsep-path=/var/empty \
+      && make -s -j"$(nproc)" && make -s install-nokeys > /dev/null \
+      && cd / && rm -rf /build && apk del .build; \
     else apk add --no-cache openssh-server openssh-client; fi \
  && adduser -D -s /bin/sh sshsharp
 COPY entrypoint.sh /entrypoint.sh

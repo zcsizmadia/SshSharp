@@ -81,7 +81,7 @@ internal sealed class AgentKey : SshPrivateKey
 
         if (certificate is not null)
         {
-            algorithms = [.. algorithms.Select(a => a + "-cert-v01@openssh.com")];
+            algorithms = [.. algorithms.Select(SshCertificate.CertificateAlgorithm)];
         }
 
         return new AgentKey(agent, keyType, blob, comment, algorithms, certificate);

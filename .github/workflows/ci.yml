@@ -11,10 +11,10 @@ permissions:
 # Which tests each kind of job runs, by the [Category] on the test classes (docs/testing.md, "Test categories"): the unit jobs
 # leave out the tests that need a real server (Integration) and the opt-in measurements (Measure); the interop jobs run the
 # Integration tests, but not the ssh-audit one, which needs ssh-audit listening (the audit job), nor the opt-in key-exchange volume test
-# (Handshakes).
+# (Handshakes), nor the ML-DSA hybrid keys (MlDsa), which need OpenSSH 10.7 (its container job).
 env:
   UNIT_TESTS: /*/*/*/*[(Category!=Integration)&(Category!=Measure)]
-  INTEROP_TESTS: /*/*/*/*[(Category=Integration)&(Category!=SshAudit)&(Category!=Measure)&(Category!=Handshakes)&(Category!=WindowsCmd)]
+  INTEROP_TESTS: /*/*/*/*[(Category=Integration)&(Category!=SshAudit)&(Category!=Measure)&(Category!=Handshakes)&(Category!=WindowsCmd)&(Category!=MlDsa)]
 
 # A newer push to the same PR or branch makes the running workflow obsolete.
 concurrency:
@@ -270,11 +270,11 @@ jobs:
       - name: Interop tests against the real server (net8.0)
         run: dotnet test --project tests/SshSharp.Tests -c Release -f net8.0 --no-build --treenode-filter "$TESTS" --report-trx --report-trx-filename interop-net8.0.trx --results-directory TestResults
         env:
-          TESTS: /*/*/*/*[((Category=Integration)|(Category=LocalTools))&(Category!=SshAudit)&(Category!=Measure)&(Category!=Handshakes)&(Category!=WindowsCmd)]
+          TESTS: /*/*/*/*[((Category=Integration)|(Category=LocalTools))&(Category!=SshAudit)&(Category!=Measure)&(Category!=Handshakes)&(Category!=WindowsCmd)&(Category!=MlDsa)]
       - name: Interop tests against the real server (net10.0)
         run: dotnet test --project tests/SshSharp.Tests -c Release -f net10.0 --no-build --treenode-filter "$TESTS" --report-trx --report-trx-filename interop-net10.0.trx --results-directory TestResults
         env:
-          TESTS: /*/*/*/*[((Category=Integration)|(Category=LocalTools))&(Category!=SshAudit)&(Category!=Measure)&(Category!=Handshakes)&(Category!=WindowsCmd)]
+          TESTS: /*/*/*/*[((Category=Integration)|(Category=LocalTools))&(Category!=SshAudit)&(Category!=Measure)&(Category!=Handshakes)&(Category!=WindowsCmd)&(Category!=MlDsa)]
       - name: Native AOT smoke test against the real server
         # Trim and AOT warnings fail the publish; the binary then connects and uses every main feature. Once per target framework,
         # read from the project (Directory.Build.props), so a new .NET version needs no change here.
@@ -371,6 +371,13 @@ jobs:
             server: openssh
             software: OpenSSH
             strict: '1'
+          # OpenSSH 10.7p2 built from its source tarball: the first with ML-DSA hybrid keys, so the MlDsa tests run here too.
+          - name: OpenSSH 10.7
+            image: alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+            server: openssh-source
+            software: OpenSSH
+            strict: '1'
+            filter: /*/*/*/*[(Category=Integration)&(Category!=SshAudit)&(Category!=Measure)&(Category!=Handshakes)&(Category!=WindowsCmd)]
           - name: Dropbear, Alpine 3.13
             image: alpine@sha256:469b6e04ee185740477efa44ed5bdd64a07bbdd6c7e5f5d169e540889597b911
             server: dropbear
@@ -591,9 +598,9 @@ jobs:
           path: ${{ runner.temp }}/sshd.log
           if-no-files-found: ignore
 
-  # ML-KEM on Linux. .NET's ML-KEM on Linux needs OpenSSL 3.5, and the Ubuntu 24.04 runners have 3.0, so the ML-KEM tests skip in the
+  # ML-KEM and ML-DSA on Linux. .NET's need OpenSSL 3.5, and the Ubuntu 24.04 runners have 3.0, so their tests skip in the
   # Linux unit and interop jobs. Here the tests built on the runner run on .NET's Alpine 3.23 image (OpenSSL 3.5): the unit test
-  # classes with ML-KEM tests, and the handshakes against OpenSSH 10.0 (Alpine 3.22), which include mlkem768x25519-sha256 only where
+  # classes with ML-KEM or ML-DSA tests, and the handshakes against OpenSSH 10.0 (Alpine 3.22), which include mlkem768x25519-sha256 only where
   # the platform has ML-KEM.
   mlkem-linux:
     name: mlkem (Alpine 3.23)
@@ -622,7 +629,7 @@ jobs:
               dotnet tests/SshSharp.Tests/bin/Release/net10.0/SshSharp.Tests.dll --results-directory /src/TestResults "$@"
           }
           docker run --rm "$RUNTIME_IMAGE" sh -c 'echo "Alpine $(cat /etc/alpine-release), .NET $DOTNET_VERSION, $(apk info -v 2>/dev/null | grep ^libcrypto3)"' | tee -a "$GITHUB_STEP_SUMMARY"
-          in_container --treenode-filter "/*/*/(MlKemKexTests)|(NegotiatedAlgorithmsTests)|(WycheproofTests)/*[(Category!=Integration)&(Category!=Measure)]" \
+          in_container --treenode-filter "/*/*/(MlKemKexTests)|(MlDsaHybridTests)|(SshCertificateBuilderTests)|(NegotiatedAlgorithmsTests)|(WycheproofTests)/*[(Category!=Integration)&(Category!=Measure)&(Category!=LocalTools)]" \
             --report-trx --report-trx-filename mlkem-unit.trx
           in_container --treenode-filter "/*/*/TransportInteropTests/HandshakeAndEncryptedRoundTrip" --maximum-parallel-tests 4 \
             --report-trx --report-trx-filename mlkem-interop.trx
@@ -635,7 +642,7 @@ jobs:
           pwsh tests/ci/check-skips.ps1 -Job "mlkem (Alpine 3.23) unit" -Trx TestResults/mlkem-unit.trx || status=1
           pwsh tests/ci/check-skips.ps1 -Job "mlkem (Alpine 3.23) interop" -Trx TestResults/mlkem-interop.trx || status=1
           for name in 'MlKem_DecapsulatesAsWycheproofExpects(mlkem_768_test' 'TheHybrid_Handshakes_AndRekeys_WithDataInFlight' \
-            'HandshakeAndEncryptedRoundTrip(mlkem768x25519-sha256'; do
+            'HandshakeAndEncryptedRoundTrip(mlkem768x25519-sha256' 'TheDraftsSignatures_Verify_AndEachHalfIsNeeded(mldsa44-ed25519'; do
             passed="$(grep -hF "testName=\"$name" TestResults/mlkem-*.trx | grep -c 'outcome="Passed"' || true)"
             if [ "$passed" = 0 ]; then
               echo "::error::$name did not pass here"

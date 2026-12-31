@@ -2,7 +2,7 @@
 # Starts a test server container (tests/docker/Dockerfile) on 127.0.0.1:2200 with a random password for the account sshsharp, and
 # writes the SSHSHARP_TEST_* settings for the interop tests to $GITHUB_ENV. Used by the CI and Stress workflows.
 # Usage: start-server.sh IMAGE SERVER SOFTWARE STRICTKEX [INNER_PORT]
-#   SERVER: openssh, dropbear, asyncssh, mina or erlang (the Dockerfile's SERVER argument)
+#   SERVER: openssh, openssh-source (10.7, built from source), dropbear, asyncssh, mina or erlang (the Dockerfile's SERVER argument)
 #   SOFTWARE: the name in the server's identification line, for SSHSHARP_TEST_SERVER
 #   STRICTKEX: 1 when the server supports strict key exchange, else 0
 #   INNER_PORT: the port inside the container (22 by default; the servers that run as the test account use 2222)
@@ -28,7 +28,7 @@ echo "Server: \`$banner\`" >> "$GITHUB_STEP_SUMMARY"
 
 case "$server" in
   # OpenSSH (RekeyLimit) and AsyncSSH (rekey_bytes) re-key every 32 KiB. MINA keeps its default limit (see MinaServer.java).
-  openssh|asyncssh) echo "SSHSHARP_TEST_SSHD_REKEY=1" >> "$GITHUB_ENV" ;;
+  openssh|openssh-source|asyncssh) echo "SSHSHARP_TEST_SSHD_REKEY=1" >> "$GITHUB_ENV" ;;
   # Dropbear serves the sftp subsystem by running OpenSSH's sftp-server from /usr/libexec (the image links it there). A missing
   # binary fails the job: the SFTP tests would otherwise skip themselves and the job would pass without them.
   dropbear)
