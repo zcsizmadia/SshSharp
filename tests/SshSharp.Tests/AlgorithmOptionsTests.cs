@@ -153,7 +153,7 @@ public class AlgorithmOptionsTests
         });
 
         var offered = server.Raw.ClientKexInit!;
-        await Assert.That(offered.KexAlgorithms[0]).IsEqualTo(SshAlgorithms.Curve25519Sha256);
+        await Assert.That(offered.KexAlgorithms[0]).IsEqualTo(SshAlgorithms.EcdhNistp384);
         await Assert.That(offered.KexAlgorithms.Any(k => k.StartsWith("sntrup", StringComparison.Ordinal) || k.StartsWith("mlkem", StringComparison.Ordinal)))
             .IsFalse();
         await Assert.That(offered.EncryptionClientToServer[0]).IsEqualTo("aes128-ctr");

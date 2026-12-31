@@ -11,8 +11,9 @@ order, and the first one the server also supports is used. `client.Algorithms` s
 | `mlkem768nistp256-sha256` | Post-quantum hybrid with P-256 (RFC 10042). Same platform requirement. | Yes |
 | `mlkem1024nistp384-sha384` | Post-quantum hybrid with P-384 (RFC 10042). Same platform requirement. | Yes |
 | `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` | Post-quantum hybrid (Streamlined NTRU Prime + X25519). Managed, so on every platform and .NET 8. OpenSSH 8.5+. | No |
+| `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521` | NIST curves. Before X25519 since 1.5, as in OpenSSH 10.7. | Yes |
 | `curve25519-sha256`, `curve25519-sha256@libssh.org` | X25519 (the platform's on .NET 11 where the OS provides it, managed otherwise). | No |
-| `ecdh-sha2-nistp256`, `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521` | NIST curves. | Yes |
+| `ecdh-sha2-nistp256` | NIST curve. | Yes |
 | `diffie-hellman-group-exchange-sha256` | Finite-field DH in a group the server picks (RFC 4419), for servers with nothing better, often older network equipment. The client asks for 2048 to 8192 bits, preferring a size that matches the cipher as OpenSSH does (3072 bits with `aes128-gcm@openssh.com`, 8192 with 256-bit ciphers or an `hmac-sha2-*` MAC), and checks the server's group before using it (see the [threat model](../threat-model.md)). With an 8192-bit group a connection takes about 0.9 s. | No: the server picks the group, and SP 800-56A rev. 3 approves only fixed safe-prime groups |
 | `diffie-hellman-group16-sha512`, `diffie-hellman-group18-sha512`, `diffie-hellman-group14-sha256` | Finite-field DH in the fixed 4096, 8192 and 2048-bit groups of RFC 3526, last, in OpenSSH's order. | Yes |
 
@@ -37,6 +38,10 @@ connection and used whenever the server supports it. `ext-info-c` (RFC 8308) is 
 | `ssh-ed25519` | No |
 | `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521` | Yes |
 | `rsa-sha2-512`, `rsa-sha2-256` | Yes |
+
+OpenSSH 10.7 puts P-384 and P-521 before Ed25519 here. SshSharp keeps Ed25519 first, because this order decides which of its keys a
+server presents: a client that pinned the fingerprint of a server's Ed25519 key would be shown another one. For OpenSSH's order, set
+`HostKeyAlgorithms ^ecdsa-sha2-nistp384,ecdsa-sha2-nistp521`.
 
 OpenSSH host certificates of the same types (`ssh-ed25519-cert-v01@openssh.com`, `ecdsa-sha2-nistp256-cert-v01@openssh.com`, ...,
 `rsa-sha2-512-cert-v01@openssh.com`, `rsa-sha2-256-cert-v01@openssh.com`) are proposed first when a `@cert-authority` line in
@@ -142,7 +147,8 @@ A server that offers nothing else fails the connection with `SshFailureReason.Ke
   is sent, naming the directive. A `PubkeyAcceptedAlgorithms` list that leaves none (`PubkeyAcceptedKeyTypes ssh-rsa`, SHA-1 only)
   offers no key, with a warning in the log; the other authentication methods still work.
   `PubkeyAcceptedAlgorithms` decides which keys are offered and, for RSA, which signature algorithm is used (the list's first that
-  the server's `server-sig-algs` has); its defaults are every algorithm in the table above, certificates first.
+  the server's `server-sig-algs` has); its defaults are every algorithm in the table above in OpenSSH 10.7's order <span class="badge text-bg-primary">1.5</span>: certificates first, and in each group the
+  ML-DSA hybrids, P-384, P-521, Ed25519, P-256, the FIDO keys and RSA.
 - **In code:** `SshClientOptions.KexAlgorithms`, `HostKeyAlgorithms`, `Ciphers`, `Macs` and `PubkeyAcceptedAlgorithms` take an
   `SshAlgorithmList` in the same four forms (`Only`, `Append`, `Prepend`, `Remove`, or `SshAlgorithmList.Parse` for the text form),
   which mean what they mean in `ssh_config`. Unlike in `ssh_config`, a name SshSharp does not implement throws

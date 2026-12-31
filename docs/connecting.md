@@ -484,8 +484,9 @@ The defaults prefer modern algorithms: the post-quantum hybrid `mlkem768x25519-s
 .NET 10 and later where the platform has ML-KEM: OpenSSL 3.5+ or a recent Windows), followed by the RFC 10042 hybrids with NIST curves,
 `mlkem768nistp256-sha256` and `mlkem1024nistp384-sha384`, then `sntrup761x25519-sha512` (and its older name
 `sntrup761x25519-sha512@openssh.com`; managed, so offered on every platform and on .NET 8, and the only post-quantum method of
-OpenSSH 8.5 to 9.8, for example Ubuntu 24.04's 9.6), then `curve25519-sha256` and `ecdh-sha2-nistp*` (plus
-the finite-field `diffie-hellman-group-exchange-sha256` and `diffie-hellman-group16/18/14`, last, as OpenSSH orders them) for
+OpenSSH 8.5 to 9.8, for example Ubuntu 24.04's 9.6), then `ecdh-sha2-nistp384` and `ecdh-sha2-nistp521`,
+`curve25519-sha256` and `ecdh-sha2-nistp256` (in this order since 1.5, as in OpenSSH 10.7), and the
+finite-field `diffie-hellman-group-exchange-sha256` and `diffie-hellman-group16/18/14` last, for
 key exchange; `chacha20-poly1305@openssh.com`, `aes*-gcm@openssh.com` and `aes*-ctr` with `hmac-sha2-*-etm` for
 ciphers, then `aes*-ctr` with the plain `hmac-sha2-256` and `hmac-sha2-512` for servers, often network equipment, that offer no
 `-etm` MAC; `ssh-ed25519`, `ecdsa-sha2-*` and `rsa-sha2-256/512` host keys, and OpenSSH host certificates. Strict key exchange

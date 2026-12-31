@@ -347,7 +347,7 @@ public class DhGroupExchangeTests
     {
         var defaults = new AlgorithmPreferences().Kex.ToList();
         var gex = defaults.IndexOf(SshAlgorithms.DhGroupExchangeSha256);
-        await Assert.That(defaults[gex - 1]).IsEqualTo(SshAlgorithms.EcdhNistp521);
+        await Assert.That(defaults[gex - 1]).IsEqualTo(SshAlgorithms.EcdhNistp256);
         await Assert.That(string.Join(",", defaults.Skip(gex))).IsEqualTo(
             "diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256");
 

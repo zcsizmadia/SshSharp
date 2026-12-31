@@ -45,13 +45,26 @@ public sealed class PubkeyAcceptedAlgorithmsTests : IDisposable
     [Arguments("PubkeyAcceptedKeyTypes ssh-ed25519,ssh-rsa,ssh-dss", "ssh-ed25519")] // the old name; SHA-1 ssh-rsa is never used
     [Arguments("PubkeyAcceptedAlgorithms ssh-ed25519*", "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519")] // wildcards, as ssh expands them
     [Arguments("PubkeyAcceptedAlgorithms rsa-sha2-256,rsa-sha2-512", "rsa-sha2-256,rsa-sha2-512")]
-    [Arguments("PubkeyAcceptedAlgorithms -*-cert-v01@openssh.com,sk-*,ecdsa-*", "ssh-mldsa44-ed25519-cert,ssh-mldsa87-p384-cert,ssh-ed25519")] // the ML-DSA certificates end in -cert only
+    [Arguments("PubkeyAcceptedAlgorithms -*-cert-v01@openssh.com,sk-*,ecdsa-*", "ssh-mldsa44-ed25519-cert,ssh-mldsa87-p384-cert,ssh-mldsa44-ed25519")] // the ML-DSA certificates end in -cert only
     [Arguments("PubkeyAcceptedAlgorithms -*-cert*,sk-*,ecdsa-*,ssh-mldsa*", "ssh-ed25519,rsa-sha2-512,rsa-sha2-256")]
-    [Arguments("PubkeyAcceptedAlgorithms ^rsa-sha2-256", "rsa-sha2-256,ssh-ed25519-cert-v01@openssh.com")]
+    [Arguments("PubkeyAcceptedAlgorithms ^rsa-sha2-256", "rsa-sha2-256,ssh-mldsa44-ed25519-cert")]
     public async Task TheConfigListResolves_AsSshAssemblesIt(string line, string expected)
     {
         var resolved = AlgorithmPreferences.FromConfig(Config(line + "\n")).PublicKeys!;
         await Assert.That(string.Join(",", resolved.Take(expected.Count(c => c == ',') + 1))).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task TheDefaultOrder_IsOpenSsh107s()
+    {
+        // KEX_DEFAULT_PK_ALG in OpenSSH 10.7's myproposal.h, without the webauthn- names, which SshSharp does not have.
+        await Assert.That(string.Join(",", SshAlgorithms.PublicKeySignatures)).IsEqualTo(
+            "ssh-mldsa44-ed25519-cert,ssh-mldsa87-p384-cert,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,"
+            + "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,sk-ecdsa-sha2-nistp384-cert-v01@openssh.com,"
+            + "sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,"
+            + "rsa-sha2-256-cert-v01@openssh.com,ssh-mldsa44-ed25519,ssh-mldsa87-p384,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,ssh-ed25519,"
+            + "ecdsa-sha2-nistp256,sk-ecdsa-sha2-nistp384@openssh.com,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,"
+            + "rsa-sha2-512,rsa-sha2-256");
     }
 
     [Test]

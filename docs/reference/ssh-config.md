@@ -99,7 +99,7 @@ The `SshClientOptions` lists take an `SshAlgorithmList` in the same `+`, `-`, `^
 
 | Directive | Property | Applied |
 |---|---|---|
-| `IdentityFile` | `IdentityFiles` | Yes; encrypted files need `PassphraseProvider`. Missing files are skipped. |
+| `IdentityFile` | `IdentityFiles` | Yes; encrypted files need `PassphraseProvider`. Missing files are skipped. Without one, `~/.ssh/id_mldsa44_ed25519`, `id_mldsa87_p384`, `id_ecdsa384_sk`, `id_ecdsa_sk`, `id_ecdsa`, `id_ed25519_sk`, `id_ed25519` and `id_rsa` are tried in this order, as in OpenSSH 10.7 (before 1.5, `id_rsa` came first). The ML-DSA and `_sk` keys are used through an agent that holds them; the files themselves are skipped. |
 | `CertificateFile` | `CertificateFiles` | Yes; `<identity>-cert.pub` is found too. |
 | `IdentityAgent` | `IdentityAgent` | Yes (`SSH_AUTH_SOCK`, a path, or `none`). |
 | `IdentitiesOnly` | `IdentitiesOnly` | Yes: only the agent keys that match an `IdentityFile`. |
