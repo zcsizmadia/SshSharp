@@ -471,6 +471,7 @@ public sealed class SshCertificateBuilderTests
     ];
 
     [Test]
+    [Category("LocalTools")] // ssh-keygen only
     [MethodDataSource(nameof(KeygenCases))]
     public async Task SshKeygen_ListsTheCertificate(SshKeyType authorityType, SshKeyType subjectType, SshCertificateType type)
     {
